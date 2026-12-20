@@ -65,6 +65,12 @@ jQuery( document ).ready( function () {
 		}
 	} );
 
-	jQuery( '#aiwp-autodismiss' ).delay( 2000 ).fadeOut( 'slow' );
+	jQuery( '.aiwp-role-chip input[type="checkbox"]' ).on( 'change', function () {
+		jQuery( this ).closest( '.aiwp-role-chip' ).toggleClass( 'is-checked', this.checked );
 	} );
+
+	jQuery( '#aiwp-autodismiss, #aiwp-action' ).delay( 2500 ).fadeTo( 350, 0, function () {
+		jQuery( this ).slideUp( 180 );
+	} );
+} );
 	

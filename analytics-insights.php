@@ -4,7 +4,7 @@
  * Plugin URI: https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/
  * Description: Connects Google Analytics 4 (GA4) to WordPress. Displays traffic reports and real-time stats in your Dashboard and automatically inserts the gtag.js tracking code.
  * Author: DeConf
- * Version: 6.5
+ * Version: 6.5.1
  * Author URI: https://deconf.com
  * Text Domain: analytics-insights
  * Domain Path: /languages
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) )
 	exit();
 // Plugin Version
 if ( ! defined( 'AIWP_CURRENT_VERSION' ) ) {
-	define( 'AIWP_CURRENT_VERSION', '6.5' );
+	define( 'AIWP_CURRENT_VERSION', '6.5.1' );
 }
 if ( ! defined( 'AIWP_ENDPOINT_URL' ) ) {
 	define( 'AIWP_ENDPOINT_URL', 'https://api.deconf.com/aiwp/v4/' );

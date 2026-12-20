@@ -4,7 +4,7 @@ Donate link: https://deconf.com/donate/
 Tags: google analytics, ga4, google analytics 4, analytics, stats
 Requires at least: 3.5
 Tested up to: 7.1
-Stable tag: 6.5
+Stable tag: 6.5.1
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -145,6 +145,12 @@ Browse setup guides in the [Analytics Insights documentation](https://deconf.com
 == Upgrade Notice ==
 
 == Changelog ==
+
+= 6.5.1 (2026.12.20) =
+* Enhancements:
+	* redesign admin settings interface with clean card like layout
+	* redesign dashboard, per-page, and frontend widget charts with smoother curves on charts
+	* new metric summary cards, Real-Time visitor counter, donut charts, Geo Map palette, and report tables
 
 = 6.5 (2026.12.19) =
 * Bug Fixes:

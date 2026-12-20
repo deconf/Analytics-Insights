@@ -1,75 +1,136 @@
 /**
- * Author: Alin Marcu 
+ * Author: Alin Marcu
  * Author URI: https://deconf.com
- * Copyright 2013 Alin Marcu 
+ * Copyright 2013 Alin Marcu
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
-#aiwp {
-	font-family: 'Open Sans', sans-serif;
-}
-
-#aiwp-searches td {
-	line-height: 1.5em;
-	padding: 2px;
-	font-size: 1em;
-}
-
-#aiwp-searches {
-	line-height: 10px;
-	margin-top: 15px;
-}
-
-#aiwp-visits {
-	height: 200px;
-	margin-top: 15px;
-}
-
-#aiwp-content {
-	width: 100%;
-}
-
-#aiwp-title {
-	text-transform: uppercase;
-	font-weight: 600;
-	font-size: 14px;
-	padding-bottom: 2px;
-}
 
 #aiwp-widget {
-	padding: 0 5px;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px;
+	margin-top: 6px;
+	box-sizing: border-box;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+	color: #0f172a;
 }
 
 #aiwp-widgetchart {
 	width: 100%;
+	height: 190px;
+}
+
+#aiwp-widget .google-visualization-tooltip {
+	border: 1px solid #cbd5e1 !important;
+	border-radius: 5px !important;
+	background-color: #ffffff !important;
+	box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+	padding: 3px 7px !important;
+	margin: 0 !important;
+	width: auto !important;
+	color: #1e293b !important;
+	font-size: 11px !important;
+	line-height: 1.3 !important;
+	white-space: nowrap !important;
+}
+
+#aiwp-widget .google-visualization-tooltip-item-list {
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+#aiwp-widget .google-visualization-tooltip-item {
+	margin: 1px 0 !important;
+	padding: 0 !important;
+	font-size: 11px !important;
+	line-height: 1.3 !important;
 }
 
 #aiwp-widgettotals {
-	margin: 0 0 10px 0;
 	width: 100%;
-	display: table;
-	clear: both;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+	gap: 8px;
+	margin: 0;
+	box-sizing: border-box;
 }
 
-#aiwp-widgettotals .aiwp-left {
-	padding: 10px 0 0 0;
-	width: 45%;
-	float: left;
+#aiwp-widgetchart + #aiwp-widgettotals {
+	margin-top: 10px;
+}
+
+#aiwp-widgettotals .aiwp-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 6px;
+	padding: 5px 8px 6px 8px;
+	text-align: center;
+	box-sizing: border-box;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#aiwp-widgettotals .aiwp-card:hover {
+	border-color: #cbd5e1;
+	box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06);
+}
+
+#aiwp-widgettotals .aiwp-card-label {
+	display: block;
+	font-size: 11px;
+	font-weight: 500;
+	color: #64748b;
+	line-height: 1.3;
+	margin: 0 0 3px 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#aiwp-widgettotals .aiwp-card-value {
+	display: block;
+	font-size: 15px;
 	font-weight: 600;
+	color: #0f172a;
+	line-height: 1.3;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
 }
 
-#aiwp-progressbar {
+.aiwp-widget-error {
+	background-color: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	height: auto !important;
+	padding: 24px 12px;
+	color: #475569;
+	font-size: 12.5px;
+	text-align: center;
+}
+
+.aiwp-widget-credits {
+	text-align: right;
 	width: 100%;
-	height: 3px;
-	margin: 3px 0;
+	font-size: 11px;
+	color: #64748b;
+	clear: both;
+	margin-top: 6px;
 }
 
-#aiwp-widgettotals .aiwp-right {
-	padding: 10px 0 0 0;
-	float: left;
-	font-style: italic;
+.aiwp-widget-credits a {
+	color: #1d7cf7;
+	text-decoration: none;
+	font-weight: 500;
+}
+
+.aiwp-widget-credits a:hover {
+	text-decoration: underline;
 }
 
 .widget_aiwp-frontwidget-report h2.widget-title {
-	margin-bottom: 0px;
+	margin-bottom: 6px;
 }

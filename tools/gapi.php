@@ -997,14 +997,15 @@ if ( ! defined( 'ABSPATH' ) )
 					return 621;
 				}
 				$block = ( 'channelGrouping' == $query ) ? __( "Channels", 'analytics-insights' ) : __( "Devices", 'analytics-insights' );
-				$aiwp_data = array( array( '<div style="color:black; font-size:1.1em">' . $block . '</div><div style="color:darkblue; font-size:1.2em">' . (int) $data['totals'] . '</div>', "" ) );
+				$lbl_style = 'color:#334155;font-size:11.5px;font-weight:500;line-height:1.3;';
+				$val_style = 'color:#0f172a;font-size:15px;font-weight:700;margin-top:2px;';
+				$root_node = '<div style="' . $lbl_style . '">' . esc_html( $block ) . '</div><div style="' . $val_style . '">' . (int) $data['totals'] . '</div>';
+				$aiwp_data = array( array( $root_node, '' ) );
 				foreach ( $data['values'] as $row ) {
-					$shrink = explode( " ", $row[0] );
-					if ( isset( $shrink[1] ) ) {
-						$shrink[0] = esc_html( $shrink[0] ) . '<br>' . esc_html( $shrink[1] );
-					}
+					$shrink = explode( ' ', $row[0] );
+					$clean_label = isset( $shrink[1] ) ? esc_html( $shrink[0] ) . '<br>' . esc_html( $shrink[1] ) : esc_html( $shrink[0] );
 					if ( 'Unassigned' !== $shrink[0] ) {
-						$aiwp_data[] = array( '<div style="color:black; font-size:1.1em">' . $shrink[0] . '</div><div style="color:darkblue; font-size:1.2em">' . (int) $row[1] . '</div>', '<div style="color:black; font-size:1.1em">' . $block . '</div><div style="color:darkblue; font-size:1.2em">' . (int) $data['totals'] . '</div>' );
+						$aiwp_data[] = array( '<div style="' . $lbl_style . '">' . $clean_label . '</div><div style="' . $val_style . '">' . (int) $row[1] . '</div>', $root_node );
 					}
 				}
 				return $aiwp_data;

@@ -47,8 +47,8 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 		}
 		$theme_color = ( isset( $this->aiwp->config->options['theme_color'] ) && preg_match( '/^#[a-f0-9]{6}$/i', $this->aiwp->config->options['theme_color'] ) )
 			? $this->aiwp->config->options['theme_color']
-			: '#1e73be';
-		$colors_json = wp_json_encode( array( $theme_color, AIWP_Tools::colourVariator( $theme_color, -20 ) ) );
+			: '#1d7cf7';
+		$main_color_json = wp_json_encode( $theme_color );
 
 		ob_start();
 		$is_anonim = ! empty( $instance['anonim'] );
@@ -84,6 +84,162 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 <script type="text/javascript">
 	google.charts.load('current', {'packages':['corechart']});
 	google.charts.setOnLoadCallback( AIWPWidgetLoad );
+
+	function aiwp_monotoneCubicPath(pts) {
+		var n = pts.length, i, dx = [], dy = [], m = [], tangents = [], d = [];
+		if (n < 2) {
+			return null;
+		}
+		if (n === 2) {
+			return 'M' + pts[0][0].toFixed(2) + ',' + pts[0][1].toFixed(2) + ' L' + pts[1][0].toFixed(2) + ',' + pts[1][1].toFixed(2);
+		}
+		for (i = 0; i < n - 1; i++) {
+			var dxi = pts[i + 1][0] - pts[i][0];
+			if (dxi <= 0) {
+				return null;
+			}
+			var dyi = pts[i + 1][1] - pts[i][1];
+			dx.push(dxi);
+			dy.push(dyi);
+			m.push(dyi / dxi);
+		}
+		tangents.push(m[0]);
+		for (i = 1; i < n - 1; i++) {
+			if (m[i - 1] * m[i] <= 0) {
+				tangents.push(0);
+			} else {
+				var w1 = 2 * dx[i] + dx[i - 1],
+					w2 = dx[i] + 2 * dx[i - 1];
+				tangents.push((w1 + w2) / (w1 / m[i - 1] + w2 / m[i]));
+			}
+		}
+		tangents.push(m[n - 2]);
+		for (i = 0; i < n - 1; i++) {
+			if (m[i] === 0) {
+				tangents[i] = 0;
+				tangents[i + 1] = 0;
+			} else {
+				var alpha = tangents[i] / m[i],
+					beta = tangents[i + 1] / m[i],
+					s = alpha * alpha + beta * beta;
+				if (s > 9) {
+					var tau = 3 / Math.sqrt(s);
+					tangents[i] = tau * alpha * m[i];
+					tangents[i + 1] = tau * beta * m[i];
+				}
+			}
+		}
+		d.push('M' + pts[0][0].toFixed(2) + ',' + pts[0][1].toFixed(2));
+		for (i = 0; i < n - 1; i++) {
+			var h = dx[i] / 3;
+			d.push(
+				'C' + (pts[i][0] + h).toFixed(2) + ',' + (pts[i][1] + tangents[i] * h).toFixed(2) +
+				' ' + (pts[i + 1][0] - h).toFixed(2) + ',' + (pts[i + 1][1] - tangents[i + 1] * h).toFixed(2) +
+				' ' + pts[i + 1][0].toFixed(2) + ',' + pts[i + 1][1].toFixed(2)
+			);
+		}
+		return d.join(' ');
+	}
+
+	function aiwp_enhanceFrontAreaChart(containerId, mainColor) {
+		var container = document.getElementById(containerId);
+		if (!container) {
+			return;
+		}
+		var svg = container.getElementsByTagName('svg')[0];
+		if (!svg) {
+			return;
+		}
+		var ns = 'http://www.w3.org/2000/svg';
+		var defs = svg.getElementsByTagName('defs')[0];
+		if (!defs) {
+			defs = document.createElementNS(ns, 'defs');
+			svg.insertBefore(defs, svg.firstChild);
+		}
+		var gradId = 'aiwp-front-grad-' + containerId;
+		var existingGrad = document.getElementById(gradId);
+		if (existingGrad && existingGrad.parentNode) {
+			existingGrad.parentNode.removeChild(existingGrad);
+		}
+		var grad = document.createElementNS(ns, 'linearGradient');
+		grad.setAttribute('id', gradId);
+		grad.setAttribute('x1', '0%');
+		grad.setAttribute('y1', '0%');
+		grad.setAttribute('x2', '0%');
+		grad.setAttribute('y2', '100%');
+
+		var stops = [
+			{ offset: '0%', opacity: '0.60' },
+			{ offset: '45%', opacity: '0.30' },
+			{ offset: '82%', opacity: '0.15' },
+			{ offset: '100%', opacity: '0.05' }
+		];
+
+		for (var s = 0; s < stops.length; s++) {
+			var st = document.createElementNS(ns, 'stop');
+			st.setAttribute('offset', stops[s].offset);
+			st.setAttribute('stop-color', mainColor);
+			st.setAttribute('stop-opacity', stops[s].opacity);
+			grad.appendChild(st);
+		}
+		defs.appendChild(grad);
+
+		var plotGroup = svg.querySelector ? (svg.querySelector('g[clip-path]') || svg) : svg;
+		var paths = plotGroup.getElementsByTagName('path');
+		var areaPath = null, strokePath = null;
+		for (var p = 0; p < paths.length; p++) {
+			var fillAttr = paths[p].getAttribute('fill');
+			var strokeAttr = paths[p].getAttribute('stroke');
+			var sw = parseFloat(paths[p].getAttribute('stroke-width') || '0');
+			if (strokeAttr === 'none' && fillAttr && fillAttr !== 'none' && fillAttr !== 'transparent') {
+				areaPath = paths[p];
+			} else if (fillAttr === 'none' && strokeAttr && strokeAttr !== 'none' && sw >= 1.5) {
+				strokePath = paths[p];
+			}
+		}
+		if (areaPath) {
+			areaPath.setAttribute('fill', 'url(#' + gradId + ')');
+			areaPath.setAttribute('fill-opacity', '1');
+		}
+		if (strokePath && strokePath.getAttribute('data-aiwp-smooth') !== '1') {
+			var rawD = (strokePath.getAttribute('d') || '').replace(/^\s+|\s+$/g, '');
+			if (/^M[-0-9.,\sL]+$/.test(rawD) && rawD.split('M').length === 2) {
+				var nums = rawD.match(/-?\d+(?:\.\d+)?/g);
+				if (nums && nums.length >= 6 && nums.length % 2 === 0) {
+					var pts = [];
+					for (var k = 0; k < nums.length; k += 2) {
+						pts.push([parseFloat(nums[k]), parseFloat(nums[k + 1])]);
+					}
+					var smoothTop = aiwp_monotoneCubicPath(pts);
+					if (smoothTop) {
+						strokePath.setAttribute('d', smoothTop);
+						strokePath.setAttribute('stroke-linecap', 'round');
+						strokePath.setAttribute('stroke-linejoin', 'round');
+						strokePath.setAttribute('data-aiwp-smooth', '1');
+						if (areaPath) {
+							var areaNums = (areaPath.getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g);
+							if (areaNums && areaNums.length >= 6) {
+								var yBase = -Infinity;
+								for (var ay = 1; ay < areaNums.length; ay += 2) {
+									var yv = parseFloat(areaNums[ay]);
+									if (yv > yBase) {
+										yBase = yv;
+									}
+								}
+								if (isFinite(yBase)) {
+									var closedArea = smoothTop +
+										' L' + pts[pts.length - 1][0].toFixed(2) + ',' + yBase.toFixed(2) +
+										' L' + pts[0][0].toFixed(2) + ',' + yBase.toFixed(2) + ' Z';
+									areaPath.setAttribute('d', closedArea);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
 	function AIWPWidgetLoad() {
 		jQuery.post(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {action: "ajax_frontwidget_report", aiwp_number: <?php echo (int) $this->number; ?>}, function(response) {
 			if (!(!isNaN(parseFloat(response)) && isFinite(response)) && Array.isArray(response)) {
@@ -95,48 +251,79 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 					aiwp_drawFrontWidgetTotals(response[1]);
 				}
 			} else {
-				jQuery("#aiwp-widgetchart").css({"background-color":"#F7F7F7","height":"auto","padding-top":"50px","padding-bottom":"50px","color":"#000","text-align":"center"});
-				jQuery("#aiwp-widgetchart").text(<?php echo wp_json_encode( __( "This report is unavailable", 'analytics-insights' ) ); ?> + " (" + String(response) + ")");
+				var $errTarget = jQuery("#aiwp-widgetchart")[0] ? jQuery("#aiwp-widgetchart") : jQuery("#aiwp-widgettotals");
+				$errTarget.addClass("aiwp-widget-error").text(<?php echo wp_json_encode( __( "This report is unavailable", 'analytics-insights' ) ); ?> + " (" + String(response) + ")");
 			}
 		});
 	}
+
 	function aiwp_drawFrontWidgetChart(response) {
+		var mainColor = <?php echo $main_color_json; ?>;
+		var dynamicPointSize = (response.length <= 16) ? 4.5 : 3;
 		var data = google.visualization.arrayToDataTable(response);
 		var options = {
 			legend: { position: "none" },
-			pointSize: "3",
-			colors: <?php echo $colors_json; ?>,
-			title: <?php echo wp_json_encode( $title, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>,
-			titlePosition: "in",
-			chartArea: { width: "95%", height: "75%" },
-			hAxis: { textPosition: "none" },
-			vAxis: { textPosition: "none", minValue: 0, gridlines: { color: "transparent" }, baselineColor: "transparent" }
+			backgroundColor: "transparent",
+			lineWidth: 2.5,
+			pointSize: dynamicPointSize,
+			areaOpacity: 0.2,
+			colors: [mainColor],
+			tooltip: { textStyle: { color: "#334155", fontSize: 11 } },
+			chartArea: { width: "99%", height: "90%" },
+			hAxis: {
+				textPosition: "none",
+				baselineColor: "#e2e8f0",
+				gridlines: { color: "transparent" }
+			},
+			vAxis: {
+				textPosition: "in",
+				minValue: 0,
+				<?php if ( $is_anonim ) : ?>
+				format: "#'%'",
+				<?php endif; ?>
+				baselineColor: "#e2e8f0",
+				gridlines: { color: "#f1f5f9", count: 4 },
+				minorGridlines: { count: 0 },
+				textStyle: { color: "#64748b", fontSize: 10 }
+			}
 		};
 		var chart = new google.visualization.AreaChart(document.getElementById("aiwp-widgetchart"));
 		<?php if ( $is_anonim ) : ?>
 		var formatter = new google.visualization.NumberFormat({ suffix: '%', fractionDigits: 2 });
 		formatter.format(data, 1);
 		<?php endif; ?>
+		google.visualization.events.addListener(chart, 'ready', function() {
+			aiwp_enhanceFrontAreaChart("aiwp-widgetchart", mainColor);
+		});
+		google.visualization.events.addListener(chart, 'select', function() {
+			chart.setSelection([]);
+			aiwp_enhanceFrontAreaChart("aiwp-widgetchart", mainColor);
+		});
 		chart.draw(data, options);
 	}
+
 	function aiwp_drawFrontWidgetTotals(response) {
 		if (null == response) {
 			response = 0;
 		}
 		var $totals = jQuery("#aiwp-widgettotals").empty();
-		$totals.append(jQuery('<div class="aiwp-left"></div>').text(<?php echo wp_json_encode( __( "Period:", 'analytics-insights' ) ); ?>));
-		$totals.append(' ');
-		$totals.append(jQuery('<div class="aiwp-right"></div>').text(<?php echo wp_json_encode( $periodtext ); ?>));
-		$totals.append(jQuery('<div class="aiwp-left"></div>').text(<?php echo wp_json_encode( __( "Sessions:", 'analytics-insights' ) ); ?>));
-		$totals.append(' ');
-		$totals.append(jQuery('<div class="aiwp-right"></div>').text(String(response)));
+		var $periodCard = jQuery('<div class="aiwp-card"></div>');
+		$periodCard.append(jQuery('<span class="aiwp-card-label"></span>').text(<?php echo wp_json_encode( rtrim( __( "Period:", 'analytics-insights' ), ':' ) ); ?>));
+		$periodCard.append(jQuery('<span class="aiwp-card-value"></span>').text(<?php echo wp_json_encode( $periodtext ); ?>));
+		$totals.append($periodCard);
+
+		<?php if ( ! $is_anonim ) : ?>
+		var $sessionsCard = jQuery('<div class="aiwp-card"></div>');
+		$sessionsCard.append(jQuery('<span class="aiwp-card-label"></span>').text(<?php echo wp_json_encode( rtrim( __( "Sessions:", 'analytics-insights' ), ':' ) ); ?>));
+		$sessionsCard.append(jQuery('<span class="aiwp-card-value"></span>').text(String(response)));
+		$totals.append($sessionsCard);
+		<?php endif; ?>
 	}
 </script>
 <?php
 		if ( ! empty( $instance['give_credits'] ) && 1 == (int) $instance['give_credits'] ) :
 			?>
-<div style="text-align: right; width: 100%; font-size: 0.8em; clear: both; margin-right: 5px;"><?php esc_html_e( 'generated by', 'analytics-insights' ); ?> <a href="https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/?utm_source=aiwp_report&utm_medium=link&utm_content=frontend-reports-widget&utm_campaign=aiwp" rel="nofollow noopener noreferrer" style="text-decoration: none; font-size: 1em;">Analytics Insights</a>&nbsp;
-</div>
+<div class="aiwp-widget-credits"><?php esc_html_e( 'generated by', 'analytics-insights' ); ?> <a href="https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/?utm_source=aiwp_report&utm_medium=link&utm_content=frontend-reports-widget&utm_campaign=aiwp" rel="nofollow noopener noreferrer">Analytics Insights</a></div>
 <?php
 		endif;
 
