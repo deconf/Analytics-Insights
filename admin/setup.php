@@ -308,10 +308,8 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 			$settings_hooks = array( '_page_aiwp_settings', '_page_aiwp_backend_settings', '_page_aiwp_frontend_settings', '_page_aiwp_tracking_settings', '_page_aiwp_errors_debugging' );
 			if ( in_array( $new_hook, $settings_hooks ) ) {
 				wp_enqueue_style( 'wp-color-picker' );
-				wp_enqueue_style( 'aiwp-select2-css', AIWP_URL . 'common/select2/css/select2' . AIWP_Tools::script_debug_suffix() . '.css' );
-				wp_enqueue_script( 'aiwp-select2-js', AIWP_URL . 'common/select2/js/select2' . AIWP_Tools::script_debug_suffix() . '.js', array( 'jquery' ), AIWP_CURRENT_VERSION );
 				wp_enqueue_script( 'wp-color-picker' );
-				wp_enqueue_script( 'wp-color-picker-script-handle', plugins_url( 'js/wp-color-picker-script' . AIWP_Tools::script_debug_suffix() . '.js', __FILE__ ), array( 'wp-color-picker' ), false, true );
+				wp_enqueue_script( 'wp-color-picker-script-handle', plugins_url( 'js/wp-color-picker-script' . AIWP_Tools::script_debug_suffix() . '.js', __FILE__ ), array( 'wp-color-picker' ), AIWP_CURRENT_VERSION, true );
 				wp_enqueue_script( 'aiwp-settings', plugins_url( 'js/settings' . AIWP_Tools::script_debug_suffix() . '.js', __FILE__ ), array( 'jquery' ), AIWP_CURRENT_VERSION, true );
 			}
 		}
