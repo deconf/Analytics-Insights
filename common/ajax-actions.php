@@ -28,11 +28,22 @@ if ( ! class_exists( 'AIWP_Common_Ajax' ) ) {
 		 * @return json|int
 		 */
 		public function ajax_set_error() {
-			if ( ! isset( $_POST['aiwp_security_set_error'] ) || ! ( wp_verify_nonce( $_POST['aiwp_security_set_error'], 'aiwp_backend_item_reports' ) || wp_verify_nonce( $_POST['aiwp_security_set_error'], 'aiwp_frontend_item_reports' ) ) ) {
+			if ( ! ( AIWP_Tools::check_roles( $this->aiwp->config->options['access_back'] ) || AIWP_Tools::check_roles( $this->aiwp->config->options['access_front'] ) ) ) {
+				wp_die( 631 );
+			}
+			$nonce = isset( $_POST['aiwp_security_set_error'] ) ? sanitize_text_field( wp_unslash( $_POST['aiwp_security_set_error'] ) ) : '';
+			if ( ! $nonce || ! ( wp_verify_nonce( $nonce, 'aiwp_backend_item_reports' ) || wp_verify_nonce( $nonce, 'aiwp_frontend_item_reports' ) ) ) {
 				wp_die( 640 );
 			}
-			$timeout = 24 * 60 * 60;
-			AIWP_Tools::set_error( $_POST['response'], $timeout, true );
+			$raw_response = isset( $_POST['response'] ) ? wp_unslash( $_POST['response'] ) : '';
+			if ( is_array( $raw_response ) || is_object( $raw_response ) ) {
+				$raw_response = wp_json_encode( $raw_response );
+			}
+			$clean_error = substr( sanitize_text_field( (string) $raw_response ), 0, 500 );
+			if ( '' !== $clean_error ) {
+				$timeout = 24 * 60 * 60;
+				AIWP_Tools::set_error( $clean_error, $timeout, true );
+			}
 			wp_die();
 		}
 	}

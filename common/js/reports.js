@@ -23,26 +23,21 @@ google.charts.setOnLoadCallback(AIWPReportLoad);
 
 // Get the numeric ID
 aiwpItemData.getID = function(item) {
+	var rawId;
 	if (aiwpItemData.scope == 'admin-item') {
 		if (typeof item.id == "undefined") {
-			return 0
-		}
-		if (item.id.split('-')[1] == "undefined") {
 			return 0;
-		} else {
-			return item.id.split('-')[1];
 		}
+		rawId = item.id.split('-')[1];
+		return (rawId && /^\d+$/.test(rawId)) ? parseInt(rawId, 10) : 0;
 	} else {
 		if (typeof item.id == "undefined") {
 			return 1;
 		}
-		if (item.id.split('-')[4] == "undefined") {
-			return 1;
-		} else {
-			return item.id.split('-')[4];
-		}
+		rawId = item.id.split('-')[4];
+		return (rawId && /^\d+$/.test(rawId)) ? parseInt(rawId, 10) : 1;
 	}
-}
+};
 
 // Get the selector
 aiwpItemData.getSelector = function(scope) {
@@ -93,7 +88,8 @@ jQuery.fn.extend({
 				}
 				dateItem.setTime(dateItem.getTime() + (24 * 60 * 60 * 1000 * 365));
 				expires = "expires=" + dateItem.toUTCString();
-				document.cookie = name + "=" + value + "; " + expires + "; path=/";
+				var secAttr = (window.location.protocol === "https:") ? "; Secure" : "";
+				document.cookie = name + "=" + encodeURIComponent(String(value)) + "; " + expires + "; path=/; SameSite=Lax" + secAttr;
 			},
 			getCookie: function(name) {
 				var cookie, cookiesArray, div, i = 0;
@@ -108,8 +104,13 @@ jQuery.fn.extend({
 					cookie = cookiesArray[i];
 					while (cookie.charAt(0) == ' ')
 						cookie = cookie.substring(1);
-					if (cookie.indexOf(name) == 0)
-						return cookie.substring(name.length, cookie.length);
+					if (cookie.indexOf(name) == 0) {
+						try {
+							return decodeURIComponent(cookie.substring(name.length, cookie.length));
+						} catch (e) {
+							return false;
+						}
+					}
 				}
 				return false;
 			},
@@ -144,6 +145,9 @@ jQuery.fn.extend({
 					defaultDimension = tools.getCookie('default_dimension');
 					defaultView = tools.getCookie('default_view');
 					swmetric = tools.getCookie('default_swmetric');
+					if (jQuery.inArray(swmetric, ['sessions', 'users', 'pageviews']) === -1) {
+						swmetric = (aiwpItemData.scope == 'front-item' || aiwpItemData.scope == 'admin-item') ? 'pageviews' : 'sessions';
+					}
 				}
 
 				if (list == false) {
@@ -161,10 +165,12 @@ jQuery.fn.extend({
 					jQuery('#aiwp-swmetric-' + swmetric).css("color", "#008ec2");
 				} else {
 					jQuery.each(list, function(key, value) {
+						var safeKey = tools.escape(String(key));
+						var safeVal = tools.escape(String(value));
 						if (key == defaultMetric || key == defaultDimension || key == defaultView) {
-							output.push('<option value="' + key + '" selected="selected">' + value + '</option>');
+							output.push('<option value="' + safeKey + '" selected="selected">' + safeVal + '</option>');
 						} else {
-							output.push('<option value="' + key + '">' + value + '</option>');
+							output.push('<option value="' + safeKey + '">' + safeVal + '</option>');
 						}
 					});
 					jQuery(id).html(output.join(''));
@@ -553,10 +559,7 @@ jQuery.fn.extend({
 
 				dashboard.draw(chartData);
 
-				// outputs selection
-				google.visualization.events.addListener(wrapper, 'select', function() {
-					console.log(wrapper.getDataTable().getValue(wrapper.getChart().getSelection()[0].row, 0));
-				});
+
 
 			},
 
@@ -656,15 +659,15 @@ jQuery.fn.extend({
 			},
 
 			drawBottomStats: function(data) {
-				jQuery("#aiwpsessions" + slug).html(data[0]);
-				jQuery("#aiwpusers" + slug).html(data[1]);
-				jQuery("#aiwppageviews" + slug).html(data[2]);
-				jQuery("#aiwpbouncerate" + slug).html(data[3]);
-				jQuery("#aiwporganicsearch" + slug).html(data[4]);
-				jQuery("#aiwppagespervisit" + slug).html(data[5]);
-				jQuery("#aiwppagetime" + slug).html(data[6]);
-				jQuery("#aiwppageload" + slug).html(data[7]);
-				jQuery("#aiwpsessionduration" + slug).html(data[8]);
+				jQuery("#aiwpsessions" + slug).text(data[0]);
+				jQuery("#aiwpusers" + slug).text(data[1]);
+				jQuery("#aiwppageviews" + slug).text(data[2]);
+				jQuery("#aiwpbouncerate" + slug).text(data[3]);
+				jQuery("#aiwporganicsearch" + slug).text(data[4]);
+				jQuery("#aiwppagespervisit" + slug).text(data[5]);
+				jQuery("#aiwppagetime" + slug).text(data[6]);
+				jQuery("#aiwppageload" + slug).text(data[7]);
+				jQuery("#aiwpsessionduration" + slug).text(data[8]);
 			},
 
 			rtOnlyUniqueValues: function(value, index, self) {
@@ -882,10 +885,9 @@ jQuery.fn.extend({
 						"color": "#000",
 						"text-align": "center"
 					});
-					jQuery("#aiwp-reports" + slug).html(response);
+					jQuery("#aiwp-reports" + slug).text(String(response));
 					jQuery("#aiwp-reports" + slug).show();
-					jQuery("#aiwp-status" + slug).html(aiwpItemData.i18n[11]);
-					console.log("\n********************* AIWP Log ********************* \n\n" + response);
+					jQuery("#aiwp-status" + slug).text(aiwpItemData.i18n[11]);
 					if (response) {
 						postData = {
 							action: 'aiwp_set_error',
@@ -909,7 +911,7 @@ jQuery.fn.extend({
 				if (response == 621) {
 					jQuery(target).html('<p><span style="font-size:4em;color:#778899;margin-left:-20px;" class="dashicons dashicons-clock"></span></p><br><p style="font-size:1.1em;color:#778899;">' + aiwpItemData.i18n[13] + '</p>');
 				} else {
-					jQuery(target).html(aiwpItemData.i18n[12] + ' ' + response);
+					jQuery(target).text(aiwpItemData.i18n[12] + ' ' + String(response));
 				}
 			},
 
@@ -1164,7 +1166,11 @@ jQuery.fn.extend({
 		});
 
 		jQuery('[id^=aiwp-swmetric-]').on("click", function() {
-			swmetric = this.id.replace('aiwp-swmetric-', '');
+			var nextMetric = this.id.replace('aiwp-swmetric-', '');
+			if (jQuery.inArray(nextMetric, ['sessions', 'users', 'pageviews']) === -1) {
+				return;
+			}
+			swmetric = nextMetric;
 			tools.setCookie('default_swmetric', swmetric);
 			jQuery('#aiwp-swmetric-sessions').css("color", "#444");
 			jQuery('#aiwp-swmetric-users').css("color", "#444");

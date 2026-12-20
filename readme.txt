@@ -1,146 +1,161 @@
-=== Analytics Insights - Google Analytics Dashboard for WordPress ===
+=== Analytics Insights - Google Analytics Dashboard for WordPress (GA4 & Stats) ===
 Contributors: deconf
 Donate link: https://deconf.com/donate/
-Tags: WordPress analytics, google analytics, google analytics dashboard, google analytics widget, Website Analytics
+Tags: google analytics, ga4, google analytics 4, analytics, stats
 Requires at least: 3.5
 Tested up to: 7.1
-Stable tag: 6.4
+Stable tag: 6.5
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A full-featured and entirely free Google Analytics Dashboard plugin for WordPress. Displays stats to help you to better understand your site content.
+Connect Google Analytics 4 (GA4) to WordPress. Free dashboard reports, real-time visitor stats, per-page insights & automatic gtag.js tracking.
 
 == Description ==
 
-Analytics Insights is a free WordPress plugin that enables site tracking using the latest Google Analytics 4 tracking code. It allows you to view key Google Analytics stats in your WordPress Dashboard.
+**Analytics Insights** connects **Google Analytics 4 (GA4)** to WordPress, automatically inserts the official Global Site Tag (`gtag.js`) tracking script, and displays interactive website traffic reports right inside your WordPress Dashboard — entirely free, open-source, and without paywalled stats.
 
-= Google Analytics Reports, Stats and Insights =
+Whether you need a reliable, beginner-friendly way to add Google Analytics to WordPress without editing theme files, or you want daily visibility into visitor numbers, real-time activity, organic search performance, and individual post or page metrics, Analytics Insights combines accurate data collection with clear visual charts in a lightweight package.
 
-Analytics Insights displays the reports you need on your dashboard and on the site's frontend. Audience, acquisition, behavior, engagement and real-time stats are all presented as charts within a dedicated dashboard widget.  
+= Why Choose Analytics Insights for Google Analytics 4? =
 
-In addition to a set of general Google Analytics stats, insights like in-depth Page reports and in-depth Post reports are available.
+Many site owners face a trade-off between minimalist code-snippet plugins that offer no reporting inside WordPress and heavy commercial suites that lock essential metrics behind paid upgrades. Analytics Insights bridges that gap:
 
-The Google Analytics tracking code is fully customizable through options and hooks, allowing advanced data collection like custom dimensions and events.    
+* **Complete Dashboard & Per-Page Reporting:** View site-wide traffic trends, real-time visitor counters, geographic maps, and individual post or page stats without Pro paywalls.
+* **One-Click Google OAuth2 Setup:** Authorize your Google Analytics account in seconds and select your GA4 Web Data Stream automatically — no manual Measurement ID copy-pasting or header template edits required.
+* **Zero-Code Conversion & Event Tracking:** Measure file downloads, outbound links, affiliate clicks, `mailto:` emails, `tel:` phone calls, form submissions, and page scroll depth through simple checkboxes.
+* **Fast & Lightweight Architecture:** Built on native WordPress HTTP requests (`wp_remote_*`), smart local report caching, and daily WP Cron cache cleanup rather than bulky third-party PHP SDKs.
+* **Team-Ready & Privacy-Conscious:** Control which WordPress user roles can view reports, exclude logged-in administrators or editors from skewing traffic data, and support GDPR compliance with IP anonymization, cookie controls, and visitor opt-out.
 
-= Google Analytics Real-Time Stats =
+= Interactive Google Analytics Dashboard & Traffic Reports =
 
-Google Analytics reports, in real-time, in your dashboard screen:
+Check how your website performs every day without switching tabs or navigating complex external menus. Explore interactive trend graphs across flexible date ranges (**Today**, **Yesterday**, **Last 7 Days**, **Last 14 Days**, **Last 30 Days**, **Last 90 Days**, **1 Year**, and **3 Years**) and match chart colors to your admin or site palette:
 
-- Real-time number of visitors 
-- Real-time number of visitors per page
-- Real-time device category 
+* **Core Traffic & Engagement Metrics:** Track Sessions, Unique Users, Page Views, Bounce Rate, Engaged Sessions, Total Engagement, Average Session Duration, Pages per Session, Organic Search visits, and New vs. Returning Visitor ratios.
+* **Real-Time Visitor Counter:** Monitor live visitors active on your site right now (including 30-minute user activity), see which pages are currently being viewed, and check real-time Desktop, Mobile, and Tablet traffic splits.
+* **Individual Post & Page Analytics:** Open dedicated traffic charts for any specific article or landing page straight from the WordPress *Posts* and *Pages* admin lists, or inspect per-page statistics on the live site directly from the WordPress Admin Bar.
+* **Audience & Interactive Geo Map:** Visualize where your visitors come from on an interactive world or country-targeted map covering countries, regions, and cities, alongside visitor languages.
+* **Traffic Sources, Channels & Organic Keywords:** Analyze top landing pages, top referrers and backlinks, acquisition channels (Direct, Organic Search, Referrals, Social Networks, Campaigns), search engines, and search terms, complete with instant table search and filtering.
+* **Devices, Browsers & Technology:** Understand your audience's setup across browsers, operating systems, screen resolutions, and mobile device brands.
+* **404 Broken Link & Error Monitoring:** Identify missing URLs and broken inbound links quickly with a dedicated 404 Errors report matched to your 404 page title.
+* **Public Frontend Stats Widget:** Optionally share your site's growth with readers or sponsors using a theme-matched frontend widget, with an option to anonymize exact traffic totals into percentage trends.
 
-= Google Analytics Reports and Insights =
+= Automatic Google Analytics 4 (gtag.js) & Event Tracking =
 
-The Google Analytics insights and reports you need on your dashboard and on the site's frontend:  
+Analytics Insights outputs clean, standards-compliant Google Analytics 4 `gtag.js` tracking code in your site header or footer and lets you track key visitor interactions without writing custom JavaScript:
 
-- Sessions, organic searches, page views, bounce rate analytics stats
-- Locations, pages, referrers, keywords, 404 errors analytics stats
-- Traffic channels, social networks, traffic mediums, search engines analytics stats
-- Device categories, browsers, operating systems, screen resolutions, mobile brands analytics stats
+* **File Downloads Tracking:** Record clicks on PDFs, ZIP archives, documents, audio, and downloadable assets using a customizable file-extension pattern.
+* **Outbound & Affiliate Links:** Measure external link clicks leaving your domain as well as cloaked affiliate redirects (such as `/out/` or custom affiliate URL paths).
+* **Email, Phone & Form Conversions:** Track clicks on `mailto:` email addresses, `tel:` click-to-call telephone links on mobile devices, and form or button submission events.
+* **Page Scroll Depth & Anchor Links:** See how far visitors read down long articles and track clicks on `#` hashmark fragment links and table-of-contents anchors on single-page layouts.
+* **Custom HTML Element Events:** Track custom event categories, actions, and labels using annotated HTML attributes on buttons, banners, or calls to action.
+* **Accuracy & Bounce-Rate Controls:** Optionally exclude specific events from bounce-rate calculations (non-interaction hits), enable enhanced link attribution, adjust user or site-speed sample rates, and enable `hitCallback` precision.
 
-= Google Analytics Tracking =
+= Custom Dimensions, User Role Permissions & GDPR Privacy =
 
-Installs the latest Google Analytics tracking code and allows full code customization:
+Tailor both data collection and report visibility to fit your editorial workflow and privacy obligations:
 
-- Google Analytics 4 tracking code
-- Accelerated Mobile Pages (AMP) support for Google Analytics
-- Cross domain tracking
-- Ecommerce support for Google Analytics
-- User privacy oriented features and much more
+* **WordPress Custom Dimensions:** Send WordPress metadata to Google Analytics 4 to evaluate content by **Author**, **Publication Year**, **Publication Year & Month**, **Category**, **Tags**, and **User Type** (logged-in registered users vs. guest visitors).
+* **Exclude Internal Team Traffic:** Prevent logged-in WordPress roles (Administrators, Editors, Authors, Contributors, Subscribers, or Multisite Super Admins) from inflating your visitor numbers while editing or previewing content.
+* **Granular Report Access Permissions:** Choose exactly which WordPress user roles can view the Dashboard Analytics Widget, inspect per-post reports in the admin list, switch between properties, or view frontend admin-bar insights.
+* **Privacy, Cookies & Visitor Opt-Out:** Enable IP anonymization while tracking, customize cookie settings (`Cookie Domain`, `Cookie Name`, `Cookie Expires`, and the `SameSite` attribute), and add the `[aiwp_useroptout]` shortcode to your Privacy Policy page so visitors can opt out of Google Analytics tracking in their browser.
 
-With Analytics Insights you can easily track events like downloads, page scrolling depth, outbound links, emails. In addition, you can track custom event categories, actions, and labels using annotated HTML elements.
+= Who Is Analytics Insights Built For? =
 
-Custom dimensions tracking of authors, publication date, categories, tags is also possible with Analytics Insights.
+* **Bloggers, Publishers & Newsrooms:** Compare article performance right inside the Posts table, measure reader scroll depth, and track traffic by author, category, tag, or publication date.
+* **Small Businesses & Lead Generation Websites:** Track `tel:` phone call taps, `mailto:` inquiries, form submissions, and regional or city-level visitor maps without hiring a developer.
+* **Affiliate Marketers & Content Creators:** Monitor outbound referral clicks, custom affiliate link paths, and digital resource downloads out of the box.
+* **Agencies, Freelancers & Multisite Networks:** Manage WordPress Multisite installations in three flexible modes (network-activated with one shared GA4 account, network-activated with separate accounts, or per-site), connect via one-click OAuth2 or your own Google Cloud API credentials in Developer Mode, and hand clients clean dashboard reports tailored to their user role.
 
-= Google Tag Manager Tracking =
+= Advanced Capabilities & Developer Extensibility =
 
-As an alternative to Google Analytics tracking code, you can use Google Tag Manager for tracking:
-
-- Google Tag Manager code
-- Data Layer variables: authors, publication date, categories, tags, user type
-- Accelerated Mobile Pages (AMP) support for Google Tag Manager
-
-= Accelerated Mobile Pages (AMP) features =
-
-- Google Tag Manager basic tracking
-- Google Analytics basic tracking 
-- Events tracking, custom dimensions tracking, annotated HTML elements tracking
-
-= Analytics Insights on Multisite =
-
-This plugin is fully compatible with multisite network installs, allowing three setup modes:
-
-- Mode 1: network activated using multiple Google Analytics accounts
-- Mode 2: network activated using a single Google Analytics account
-- Mode 3: network deactivated using multiple Google Analytics accounts
+* **Accelerated Mobile Pages (AMP) & Cross-Domain Tracking:** Full Google Analytics 4 support for AMP modes (Standard, Transitional, Reader) and cross-domain measurement across linked domains.
+* **Developer Hooks & Filters:** Customize tracking output cleanly using WordPress actions and filters including `aiwp_gtag_commands`, `aiwp_gtag_script_path`, `aiwp_gtag_output_before`, `aiwp_gtag_output_after`, `aiwp_backenditem_uri`, `aiwp_frontenditem_uri`, and `aiwp_maps_api_key`.
+* **Built-In Diagnostics & Debugging:** Inspect API error codes, data-sampling notices, cache status, and system configuration from the dedicated *Errors & Debug* screen.
+* **Optional Additional Integrations:** Includes optional support for basic eCommerce tracking and Google Tag Manager (GTM) Data Layer variables when required by specialized setups.
 
 == Installation ==
 
 = Installation from within WordPress =
 
-1. Visit <em>Plugins > Add New</em>.
+1. Navigate to *Plugins > Add New* in your WordPress admin dashboard.
 2. Search for **Analytics Insights**.
-3. Install and activate the <em>Analytics Insights - Google Analytics Dashboard for WordPress</em> plugin.
-4. Open the plugin configuration page, which is located under the <em>Analytics Insights</em> menu.
-5. Authorize the plugin to connect to Google Analytics using the <em>Authorize Plugin</em> button.
-6. Go back to the plugin configuration page, which is located under <em>Analytics Insights</em> menu to update/set your settings.
-7. Go to <em>Analytics Insights -> Tracking Code</em> to configure/enable/disable tracking.
-
+3. Install and activate **Analytics Insights - Google Analytics Dashboard for WordPress**.
+4. Open *Analytics Insights > General Settings* and click **Authorize Plugin** to connect your Google Analytics account via Google OAuth2 (or enter custom API credentials in Developer Mode).
+5. Select your Google Analytics 4 Web Data Stream and save your settings.
+6. Visit *Analytics Insights > Tracking Code* to review automatic `gtag.js` insertion, event tracking checkboxes, role exclusions, and privacy options.
 
 = Manual installation =
 
-1. Upload the entire `analytics-insights` folder to the `/wp-content/plugins/` directory.
-2. Visit <em>Plugins</em>.
-3. Activate the <em>Analytics Insights - Google Analytics Dashboard for WordPress</em> plugin.
-4. Open the plugin configuration page, which is located under the <em>Analytics Insights</em> menu.
-5. Authorize the plugin to connect to Google Analytics using the <em>Authorize Plugin</em> button.
-6. Go back to the plugin configuration page, which is located under <em>Analytics Insights</em> menu to update/set your settings.
-7. Go to <em>Analytics Insights -> Tracking Code</em> to configure/enable/disable tracking.
+1. Upload the `analytics-insights` folder to your `/wp-content/plugins/` directory.
+2. Go to *Plugins* in your WordPress admin area and activate **Analytics Insights**.
+3. Open *Analytics Insights > General Settings*, click **Authorize Plugin**, and select your Google Analytics 4 stream.
+4. Configure dashboard permissions under *Backend Settings* / *Frontend Settings* and event tracking under *Tracking Code*.
 
-== Frequently Asked Questions == 
+== Frequently Asked Questions ==
 
-= Do I have to insert the Google Analytics tracking code manually? =
+= How do I add Google Analytics 4 (GA4) to WordPress without editing code? =
 
-No, once the plugin is authorized and a default domain is selected the Google Analytics tracking code is automatically inserted in all webpages.
+After activating the plugin, go to *Analytics Insights > General Settings*, click **Authorize Plugin**, and choose your GA4 Web Data Stream. Analytics Insights automatically inserts the official Global Site Tag (`gtag.js`) across your WordPress pages — no manual script pasting or theme edits needed.
 
-= Why the numbers on Google Analytics 4 don't match those from Universal Analytics =
+= Are all Google Analytics dashboard charts and event tracking features free? =
 
-To put it simply, different technologies and approaches lead to different results.
+Yes. Analytics Insights is free and open-source software. Real-time visitor reports, per-post and per-page stats, interactive geo maps, custom dimensions, and automatic event tracking (downloads, outbound and affiliate links, phone/email clicks, form submits, and scroll depth) are all included without Pro paywalls.
 
-= Is Google Analytics 4 tracking supported? =
+= Can I see Google Analytics stats for individual posts and pages? =
 
-Yes, you can use Google Analytics 4 properties and/or Universal Analytics properties for tracking, both are supported. 
+Yes. Once enabled in *Backend Settings* and *Frontend Settings*, you get a quick-stats icon next to every entry in your WordPress *Posts* and *Pages* lists, plus on-page traffic reports directly from the top WordPress Admin Bar while browsing your site.
 
-= Can I only use a Google Analytics 4 property =
+= How do I stop WordPress administrators and editors from being tracked? =
 
-Yes, you don't need to create or have an Universal Analytics property. A Google Analytics 4 property is enough for the plugin to be fully functional. 
+Go to *Analytics Insights > Tracking Code > Exclude Tracking* and check the WordPress user roles you want to ignore (such as Administrator, Editor, or Author). On Multisite networks, you can also exclude Super Admin visits across the entire network.
 
-= How can I suggest a new feature, contribute or report a bug? =
+= Will this Google Analytics plugin slow down my website? =
 
-You can submit pull requests, feature requests, and bug reports on [our GitHub repository](https://github.com/deconf/analytics-insights).
+No. On the frontend, it outputs a clean, minimal `gtag.js` snippet (with options to load scripts in the footer). In the WordPress admin area, report queries use native WordPress HTTP functions and local database caching with automated daily cleanup so your dashboard stays responsive.
 
-= Documentation, Tutorials, and FAQ =
+= How can I support GDPR compliance, cookie control, and user opt-out? =
 
-For documentation, tutorials, FAQ and videos check out: [Analytics Insights documentation](https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/).
+Under *Tracking Code > Advanced Settings*, you can enable IP anonymization, customize cookie domain, name, expiration, and `SameSite` attributes, and enable visitor opt-out support. Then place the `[aiwp_useroptout]` shortcode on your Privacy Policy or Cookie Policy page to render a working opt-out control for visitors.
+
+= Does Analytics Insights support Universal Analytics (GA3) or upgrades from GADWP? =
+
+Following Google's sunset of Universal Analytics, legacy GA3 tracking and reports were retired in versions 5.9 and 6.0. The plugin runs natively on Google Analytics 4 properties and the GA4 Data API while preserving smooth configuration upgrades from older GADWP and GAinWP installations.
+
+= Can I use my own Google Cloud API project, developer hooks, or Google Tag Manager? =
+
+Yes. Advanced users and agencies can enable Developer Mode to authenticate with their own Google Cloud OAuth2 Client ID and Client Secret, customize `gtag.js` commands through WordPress hooks, or switch the tracking mode to Google Tag Manager with WordPress Data Layer variables if needed.
+
+= Where can I find documentation, report a bug, or contribute? =
+
+Browse setup guides in the [Analytics Insights documentation](https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/) or submit bug reports, feature requests, and pull requests on [our GitHub repository](https://github.com/deconf/analytics-insights).
 
 == Screenshots ==
 
-1. Google Analytics 4 stats
-2. Real-Time Google Analytics stats
-3. Analytics reports per Posts/Pages
-4. Analytics Insights Geo Map
-5. Stats for Top Pages, Top Referrers, and Top Searches
-6. Google Analytics traffic Overview
-7. Analytics Insights statistics per page on Frontend
-8. Cities on the region map
-9. Analytics Insights Widget
+1. Google Analytics 4 dashboard widget with traffic charts and engagement metrics
+2. Real-Time Google Analytics visitor counter, active pages, and device breakdown
+3. Individual Google Analytics reports per Post and Page in the WordPress admin list
+4. Interactive Geo Map showing visitor countries, regions, and cities
+5. Top Pages, Top Referrers, and Organic Search keyword reports
+6. Audience overview with sessions, users, bounce rate, and traffic trends
+7. Per-page Google Analytics statistics opened from the frontend Admin Bar
+8. Regional and city-level visitor breakdown on the location map
+9. Customizable Frontend Google Analytics stats widget
 
 == Upgrade Notice ==
 
 == Changelog ==
 
+= 6.5 (2026.12.19) =
+* Bug Fixes:
+	* fix default SameSite option key initialization on fresh installs
+	* fix Developer Mode OAuth2 authorization code handling on Multisite Network Admin
+	* scope HTTP request timeouts only to Google Analytics API requests
+* Enhancements:
+	* remove unused admin icon assets and update readme documentation for GA4
+* Security:
+	* multiple security improvements
+	
 = 6.4 (2026.10.19) =
 * Security:
 	* Level: high; sanitization and output escaping; credits [Wordfence Team](https://www.wordfence.com/threat-intel/vulnerabilities/researchers/hei)
@@ -515,7 +530,7 @@ For documentation, tutorials, FAQ and videos check out: [Analytics Insights docu
 	* sanitizing, escaping, and validating additional data
 * Enhancements:
 	* new translations for multiple languages
-	* replacing <strong>Cheating huh?<strong> with a more helpful feedback	
+	* replacing `Cheating huh?` with a more helpful feedback	
 * Bug Fixes:
 	* fixes multisite/network mode random token resets 
 

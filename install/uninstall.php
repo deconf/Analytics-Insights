@@ -22,17 +22,20 @@ class AIWP_Uninstall {
 			$aiwp->gapi_controller->reset_token( true, true );
 		} catch ( Exception $e ) {
 		}
+		$like_pattern = '%' . $wpdb->esc_like( 'aiwp_cache_' ) . '%';
 		if ( is_multisite() ) { // Cleanup Network install
 			foreach ( AIWP_Tools::get_sites( array( 'number' => apply_filters( 'aiwp_sites_limit', 100 ) ) ) as $blog ) {
 				switch_to_blog( $blog['blog_id'] );
-				$sqlquery = $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%%aiwp_cache_%%'" );
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like_pattern ) );
 				delete_option( 'aiwp_options' );
+				delete_option( 'aiwp_version' );
 				restore_current_blog();
 			}
 			delete_site_option( 'aiwp_network_options' );
 		} else { // Cleanup Single install
-			$sqlquery = $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%%aiwp_cache_%%'" );
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like_pattern ) );
 			delete_option( 'aiwp_options' );
+			delete_option( 'aiwp_version' );
 		}
 		AIWP_Tools::unset_cookie( 'default_metric' );
 		AIWP_Tools::unset_cookie( 'default_dimension' );
@@ -40,7 +43,8 @@ class AIWP_Uninstall {
 		AIWP_Tools::unset_cookie( 'default_swmetric' );
 
 		$timestamp = wp_next_scheduled( 'aiwp_expired_cache_hook' );
-		wp_unschedule_event( $timestamp, 'aiwp_expired_cache_hook' );
-
+		if ( $timestamp ) {
+			wp_unschedule_event( $timestamp, 'aiwp_expired_cache_hook' );
+		}
 	}
 }

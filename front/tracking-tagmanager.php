@@ -56,7 +56,7 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_Base' ) ) {
 				global $post;
 				$author_id = $post->post_author;
 				$author_name = get_the_author_meta( 'display_name', $author_id );
-				$this->add_var( 'aiwpAuthor', esc_attr( $author_name ) );
+				$this->add_var( 'aiwpAuthor', sanitize_text_field( $author_name ) );
 			}
 			if ( $this->aiwp->config->options['tm_pubyear_var'] && is_single() ) {
 				global $post;
@@ -66,16 +66,16 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_Base' ) ) {
 			if ( $this->aiwp->config->options['tm_pubyearmonth_var'] && is_single() ) {
 				global $post;
 				$date = get_the_date( 'Y-m', $post->ID );
-				$this->add_var( 'aiwpPublicationYearMonth', esc_attr( $date ) );
+				$this->add_var( 'aiwpPublicationYearMonth', sanitize_text_field( $date ) );
 			}
 			if ( $this->aiwp->config->options['tm_category_var'] && is_category() ) {
-				$this->add_var( 'aiwpCategory', esc_attr( single_tag_title( '', false ) ) );
+				$this->add_var( 'aiwpCategory', sanitize_text_field( single_tag_title( '', false ) ) );
 			}
 			if ( $this->aiwp->config->options['tm_category_var'] && is_single() ) {
 				global $post;
 				$categories = get_the_category( $post->ID );
 				foreach ( $categories as $category ) {
-					$this->add_var( 'aiwpCategory', esc_attr( $category->name ) );
+					$this->add_var( 'aiwpCategory', sanitize_text_field( $category->name ) );
 					break;
 				}
 			}
@@ -85,12 +85,12 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_Base' ) ) {
 				$post_tags_array = get_the_tags( $post->ID );
 				if ( $post_tags_array ) {
 					foreach ( $post_tags_array as $tag ) {
-						$post_tags_list .= esc_attr( $tag->name ) . ', ';
+						$post_tags_list .= sanitize_text_field( $tag->name ) . ', ';
 					}
 				}
 				$post_tags_list = rtrim( $post_tags_list, ', ' );
 				if ( $post_tags_list ) {
-					$this->add_var( 'aiwpTag', esc_attr( $post_tags_list ) );
+					$this->add_var( 'aiwpTag', sanitize_text_field( $post_tags_list ) );
 				}
 			}
 			if ( $this->aiwp->config->options['tm_user_var'] ) {
@@ -127,15 +127,10 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager' ) ) {
 				return;
 			}
 			$this->build_custom_dimensions();
-			if ( is_array( $this->datalayer ) ) {
-				$vars = "{";
-				foreach ( $this->datalayer as $var => $value ) {
-					$vars .= "'" . $var . "': '" . $value . "', ";
-				}
-				$vars = rtrim( $vars, ", " );
-				$vars .= "}";
+			if ( is_array( $this->datalayer ) && ! empty( $this->datalayer ) ) {
+				$vars = wp_json_encode( $this->datalayer, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 			} else {
-				$vars = "{}";
+				$vars = '{}';
 			}
 			if ( ( $this->aiwp->config->options['tm_optout'] ) && ! empty( $this->gaid ) ) {
 				AIWP_Tools::load_view( 'front/views/analytics-optout-code.php', array( 'gaid' => $this->gaid, 'gaOptout' => $this->aiwp->config->options['tm_optout'] ) );
@@ -181,11 +176,7 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_AMP' ) ) {
 		public function amp_output() {
 			$this->build_custom_dimensions();
 			$vars = array( 'vars' => $this->datalayer );
-			if ( version_compare( phpversion(), '5.4.0', '<' ) ) {
-				$json = json_encode( $vars );
-			} else {
-				$json = json_encode( $vars, JSON_PRETTY_PRINT );
-			}
+			$json = wp_json_encode( $vars, JSON_PRETTY_PRINT | JSON_HEX_TAG );
 			$amp_containerid = $this->aiwp->config->options['amp_containerid'];
 			$json = str_replace( array( '"&#91;', '&#93;"' ), array( '[', ']' ), $json ); // make verticalBoundaries a JavaScript array
 			AIWP_Tools::load_view( 'front/views/tagmanager-amp-code.php', array( 'json' => $json, 'containerid' => $amp_containerid ) );

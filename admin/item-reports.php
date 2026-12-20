@@ -34,10 +34,12 @@ if ( ! class_exists( 'AIWP_Backend_Item_Reports' ) ) {
 			if ( 'aiwp_stats' != $column ) {
 				return;
 			}
+			$id = absint( $id );
+			$post_title = esc_attr( wp_strip_all_tags( get_the_title( $id ) ) );
 			if ( version_compare( $wp_version, '3.8.0', '>=' ) ) {
-				echo '<a id="aiwp-' . esc_attr( $id ) . '" title="' . get_the_title( $id ) . '" href="#' . esc_attr( $id ) . '" class="aiwp-icon dashicons-before dashicons-chart-line">&nbsp;</a>';
+				echo '<a id="aiwp-' . esc_attr( $id ) . '" title="' . $post_title . '" href="#' . esc_attr( $id ) . '" class="aiwp-icon dashicons-before dashicons-chart-line">&nbsp;</a>';
 			} else {
-				echo '<a id="aiwp-' . esc_attr( $id ) . '" title="' . get_the_title( $id ) . '" href="#' . esc_attr( $id ) . '"><img class="aiwp-icon-oldwp" src="' . AIWP_URL . 'admin/images/aiwp-icon.png"</a>';
+				echo '<a id="aiwp-' . esc_attr( $id ) . '" title="' . $post_title . '" href="#' . esc_attr( $id ) . '"><img class="aiwp-icon-oldwp" src="' . esc_url( AIWP_URL . 'admin/images/aiwp-icon.png' ) . '" alt="" /></a>';
 			}
 		}
 

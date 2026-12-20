@@ -170,13 +170,22 @@ if ( ! class_exists( 'AIWP_Tracking_Analytics_Common' ) ) {
 		 * @return string
 		 */
 		protected function filter( $value, $is_dim = false ) {
-			if ( 'true' == $value || 'false' == $value || ( is_numeric( $value ) && ! $is_dim ) ) {
+			if ( is_bool( $value ) ) {
+				return $value ? 'true' : 'false';
+			}
+			if ( ( 'true' === $value || 'false' === $value ) && ! $is_dim ) {
 				return $value;
 			}
-			if ( substr( $value, 0, 1 ) == '[' && substr( $value, - 1 ) == ']' || substr( $value, 0, 1 ) == '{' && substr( $value, - 1 ) == '}' ) {
-				return $value;
+			if ( is_numeric( $value ) && ! $is_dim ) {
+				return (string) ( 0 + $value );
 			}
-			return "'" . $value . "'";
+			if ( is_string( $value ) && ( ( '[' === substr( $value, 0, 1 ) && ']' === substr( $value, -1 ) ) || ( '{' === substr( $value, 0, 1 ) && '}' === substr( $value, -1 ) ) ) ) {
+				$decoded = json_decode( $value, true );
+				if ( null !== $decoded ) {
+					return wp_json_encode( $decoded, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+				}
+			}
+			return wp_json_encode( (string) $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 		}
 
 		/**
@@ -265,12 +274,17 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 			}
 
 			if ( $this->aiwp->config->options['ga_crossdomain_tracking'] && '' != $this->aiwp->config->options['ga_crossdomain_list'] ) {
-				$domains = '';
-				$domains = explode( ',', sanitize_text_field( $this->aiwp->config->options['ga_crossdomain_list'] ) );
-				$domains = array_map( 'trim', $domains );
-				$domains = strip_tags( implode( "','", $domains ) );
-				$domains = "['" . $domains . "']";
-				$fieldsobject['linker'] = "{ 'domains' : " . $domains . " }";
+				$raw_domains = explode( ',', sanitize_text_field( $this->aiwp->config->options['ga_crossdomain_list'] ) );
+				$clean_domains = array();
+				foreach ( $raw_domains as $dom ) {
+					$dom = preg_replace( '/[^a-zA-Z0-9\.\-]/', '', trim( $dom ) );
+					if ( '' !== $dom ) {
+						$clean_domains[] = $dom;
+					}
+				}
+				if ( ! empty( $clean_domains ) ) {
+					$fieldsobject['linker'] = wp_json_encode( array( 'domains' => $clean_domains ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+				}
 			}
 			if ( $this->aiwp->config->options['ga_enhanced_links'] ) {
 				$fieldsobject['link_attribution'] = 'true';
@@ -285,12 +299,12 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 				$fieldsobject['sample_rate'] = (int) $this->aiwp->config->options['ga_user_samplerate'];
 			}
 			if ( ! empty( $custom_dimensions ) ) {
-				$fieldsobject['custom_map'] = "{\n\t\t";
+				$cmap = array();
 				foreach ( $custom_dimensions as $index => $value ) {
-					$fieldsobject['custom_map'] .= "'dimension" . $index . "': '" . "aiwp_dim_" . $index . "', \n\t\t";
+					$idx_int = (int) $index;
+					$cmap[ 'dimension' . $idx_int ] = 'aiwp_dim_' . $idx_int;
 				}
-				$fieldsobject['custom_map'] = rtrim( $fieldsobject['custom_map'], ", \n\t\t" );
-				$fieldsobject['custom_map'] .= "\n\t}";
+				$fieldsobject['custom_map'] = wp_json_encode( $cmap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 			}
 
 			$this->add( 'config', $fields, $fieldsobject );
@@ -300,7 +314,7 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 				$fieldsobject = array();
 				$fields['event_name'] = 'aiwp_dimensions';
 				foreach ( $custom_dimensions as $index => $value ) {
-					$fieldsobject['aiwp_dim_' . $index] = esc_js( $value );
+					$fieldsobject['aiwp_dim_' . (int) $index] = $value;
 				}
 				$this->add( 'event', $fields, $fieldsobject );
 			}
@@ -317,7 +331,7 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 			$this->build_commands();
 			$trackingcode = '';
 			foreach ( $this->commands as $set ) {
-				$command = $set['command'];
+				$command = preg_replace( '/[^a-zA-Z0-9_\.]/', '', (string) $set['command'] );
 				$fields = '';
 				foreach ( $set['fields'] as $fieldkey => $fieldvalue ) {
 					$fieldvalue = $this->filter( $fieldvalue );
@@ -385,7 +399,8 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 					return array( 'telephone', 'call', $link );
 				}
 				// Add download data-vars
-				if ( $this->aiwp->config->options['ga_event_downloads'] && preg_match( '/.*\.(' . $this->aiwp->config->options['ga_event_downloads'] . ')(\?.*)?$/i', $link, $matches ) ) {
+				$dl_regex = '~.*\.(?:' . str_replace( '~', '\~', $this->aiwp->config->options['ga_event_downloads'] ) . ')(\?.*)?$~i';
+				if ( $this->aiwp->config->options['ga_event_downloads'] && @preg_match( $dl_regex, $link, $matches ) ) {
 					return array( 'download', 'click', $link );
 				}
 			}
@@ -442,6 +457,7 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 									$item->setAttribute( 'data-vars-ga-action', 'submit' );
 								}
 								if ( ! $item->hasAttribute( 'data-vars-ga-label' ) ) {
+									$label = 'submit';
 									if ( $item->getAttribute( 'value' ) ) {
 										$label = $item->getAttribute( 'value' );
 									}
@@ -487,16 +503,32 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 
 		private function build_json() {
 			$this->config = array();
+			$base_collect = 'https://${GA4_ENDPOINT_HOSTNAME}/g/collect?v=2&tid=${GA4_MEASUREMENT_ID}&cid=${clientId}&_p=${pageViewId}&_s=${requestCount}&ul=${browserLanguage}&sr=${screenWidth}x${screenHeight}&dl=${documentLocation}&dt=${title}&dr=${externalReferrer}&sid=${timestamp}';
+			$this->config['requests'] = array(
+				'ga4Pageview' => $base_collect . '&en=page_view',
+				'ga4Event' => $base_collect . '&en=${ga4_event_name}&_et=${totalEngagedTime}',
+			);
+			$this->config['extraUrlParamsReplaceMap'] = array(
+				'event__str_' => 'ep.',
+				'event__num_' => 'epn.',
+				'user__str_' => 'up.',
+				'user__num_' => 'upn.',
+			);
 			// Set the Tracking ID
 			/* @formatter:off */
 			$this->config['vars'] = array(
-				'GA4_MEASUREMENT_ID' => sanitize_text_field ( $this->mid ),
+				'GA4_MEASUREMENT_ID' => sanitize_text_field( $this->mid ),
 				'GA4_ENDPOINT_HOSTNAME' => 'www.google-analytics.com',
 				'DEFAULT_PAGEVIEW_ENABLED' => true,
 				'GOOGLE_CONSENT_ENABLED' => false,
 				'WEBVITALS_TRACKING' => false,
 				'PERFORMANCE_TIMING_TRACKING' => false,
 				'documentLocation' => '${canonicalUrl}',
+			);
+			$this->config['triggers']['defaultPageview'] = array(
+				'enabled' => '${DEFAULT_PAGEVIEW_ENABLED}',
+				'on' => 'visible',
+				'request' => 'ga4Pageview',
 			);
 			$this->config['vars']['config'] = array(
 				sanitize_text_field ( $this->mid ) => array( 'groups' => 'default' ),
@@ -511,7 +543,7 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 				foreach ( $custom_dimensions as $index => $value ) {
 					$dimension = 'dimension' . $index;
 					$this->config['vars']['config'][sanitize_text_field ( $this->gaid )]['custom_map'][$dimension] = 'aiwp_dim_'.$index;
-					$this->config['triggers']['dimension_event']['extraUrlParams']['event__str_'.'aiwp_dim_'.$index] = esc_js( $value );
+					$this->config['triggers']['dimension_event']['extraUrlParams']['event__str_aiwp_dim_' . (int) $index] = $value;
 				}
 			}
 			/* @formatter:on */
@@ -570,11 +602,7 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 		 */
 		public function output() {
 			$this->build_json();
-			if ( version_compare( phpversion(), '5.4.0', '<' ) ) {
-				$json = json_encode( $this->config );
-			} else {
-				$json = json_encode( $this->config, JSON_PRETTY_PRINT );
-			}
+			$json = wp_json_encode( $this->config, JSON_PRETTY_PRINT | JSON_HEX_TAG );
 			$json = str_replace( array( '"&#91;', '&#93;"' ), array( '[', ']' ), $json ); // make verticalBoundaries a JavaScript array
 			$data = array( 'json' => $json );
 

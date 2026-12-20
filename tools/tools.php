@@ -59,6 +59,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		}
 
 		public static function colourVariator( $colour, $per ) {
+			if ( ! is_string( $colour ) || ! preg_match( '/^#[a-f0-9]{6}$/i', $colour ) ) {
+				$colour = '#1e73be';
+			}
 			$colour = substr( $colour, 1 );
 			$rgb = '';
 			$per = $per / 100 * 255;
@@ -94,6 +97,7 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 
 		public static function check_roles( $access_level, $tracking = false ) {
 			if ( is_user_logged_in() && isset( $access_level ) ) {
+				$access_level = is_array( $access_level ) ? $access_level : array();
 				$current_user = wp_get_current_user();
 				$roles = (array) $current_user->roles;
 				if ( ( current_user_can( 'manage_options' ) ) && ! $tracking ) {
@@ -101,17 +105,17 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 				}
 				if ( count( array_intersect( $roles, $access_level ) ) > 0 ) {
 					return true;
-				} else {
-					return false;
 				}
 			}
+			return false;
 		}
 
 		public static function unset_cookie( $name ) {
-			$name = 'aiwp_wg_' . $name;
-			setcookie( $name, '', time() - 3600, '/' );
-			$name = 'aiwp_ir_' . $name;
-			setcookie( $name, '', time() - 3600, '/' );
+			$secure = function_exists( 'is_ssl' ) ? is_ssl() : false;
+			$wg_name = 'aiwp_wg_' . $name;
+			setcookie( $wg_name, '', time() - 3600, '/', '', $secure, false );
+			$ir_name = 'aiwp_ir_' . $name;
+			setcookie( $ir_name, '', time() - 3600, '/', '', $secure, false );
 		}
 
 		/**
@@ -166,7 +170,8 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 */
 		public static function clear_cache() {
 			global $wpdb;
-			$sqlquery = $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%%aiwp_cache_%%'" );
+			$like_pattern = '%' . $wpdb->esc_like( 'aiwp_cache_' ) . '%';
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like_pattern ) );
 		}
 
 		public static function delete_expired_cache() {
@@ -330,16 +335,124 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			global $wp_version;
 			$options['wp_version'] = $wp_version;
 			$options['aiwp_version'] = AIWP_CURRENT_VERSION;
-			if ( $options['token'] && ( ! WP_DEBUG || ( is_multisite() && ! current_user_can( 'manage_network_options' ) ) ) ) {
+			if ( ! empty( $options['token'] ) ) {
 				$options['token'] = 'HIDDEN';
-			} else {
-				$options['token'] = (array) $options['token'];
-				unset( $options['token']['challenge'] );
 			}
-			if ( $options['client_secret'] ) {
+			if ( ! empty( $options['client_secret'] ) ) {
 				$options['client_secret'] = 'HIDDEN';
 			}
+			if ( ! empty( $options['maps_api_key'] ) ) {
+				$options['maps_api_key'] = 'HIDDEN';
+			}
 			return $options;
+		}
+
+		/**
+		 * Derives deterministic salt material directly from wp-config.php constants (or site options)
+		 * without relying on pluggable.php (wp_salt), which is not loaded yet when plugins initialize.
+		 *
+		 * @param string $scheme 'auth' or 'secure_auth'
+		 * @return string
+		 */
+		private static function get_secret_salt( $scheme = 'auth' ) {
+			$default_phrase = 'put your unique phrase here';
+			$values = array(
+				'key'  => '',
+				'salt' => '',
+			);
+			foreach ( array( 'key', 'salt' ) as $type ) {
+				$const = strtoupper( "{$scheme}_{$type}" );
+				if ( defined( $const ) && constant( $const ) && $default_phrase !== constant( $const ) ) {
+					$values[ $type ] = (string) constant( $const );
+				} else {
+					$opt_name = "{$scheme}_{$type}";
+					$opt_val = get_site_option( $opt_name );
+					if ( empty( $opt_val ) ) {
+						$opt_val = self::generate_random( 64 );
+						update_site_option( $opt_name, $opt_val );
+					}
+					$values[ $type ] = (string) $opt_val;
+				}
+			}
+			return $values['key'] . $values['salt'];
+		}
+
+		/**
+		 * Encrypts sensitive option values (OAuth tokens & client secrets) at rest
+		 *
+		 * @param mixed $value
+		 * @return mixed
+		 */
+		public static function encrypt_secret( $value ) {
+			if ( empty( $value ) ) {
+				return $value;
+			}
+			if ( is_string( $value ) && 0 === strpos( $value, 'aiwp_enc_v1:' ) ) {
+				return $value;
+			}
+			if ( ! function_exists( 'openssl_encrypt' ) || ! function_exists( 'openssl_decrypt' ) ) {
+				return $value;
+			}
+			$payload = wp_json_encode( $value );
+			if ( false === $payload ) {
+				return $value;
+			}
+			$enc_key = hash( 'sha256', self::get_secret_salt( 'auth' ), true );
+			$mac_key = hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true );
+			$iv = function_exists( 'random_bytes' ) ? random_bytes( 16 ) : openssl_random_pseudo_bytes( 16 );
+			if ( false === $iv || 16 !== strlen( $iv ) ) {
+				return $value;
+			}
+			$cipher = openssl_encrypt( $payload, 'AES-256-CBC', $enc_key, OPENSSL_RAW_DATA, $iv );
+			if ( false === $cipher ) {
+				return $value;
+			}
+			$hmac = hash_hmac( 'sha256', $iv . $cipher, $mac_key, true );
+			return 'aiwp_enc_v1:' . base64_encode( $iv . $hmac . $cipher );
+		}
+
+		/**
+		 * Decrypts sensitive option values with seamless backward-compatibility for legacy plaintext records
+		 *
+		 * @param mixed $value
+		 * @param bool  $as_array
+		 * @return mixed
+		 */
+		public static function decrypt_secret( $value, $as_array = false ) {
+			if ( empty( $value ) ) {
+				return $as_array ? false : '';
+			}
+			if ( ! is_string( $value ) || 0 !== strpos( $value, 'aiwp_enc_v1:' ) ) {
+				if ( $as_array ) {
+					return ( is_array( $value ) || is_object( $value ) ) ? (array) $value : false;
+				}
+				return is_string( $value ) ? $value : '';
+			}
+			if ( ! function_exists( 'openssl_decrypt' ) ) {
+				return $as_array ? false : '';
+			}
+			$raw = base64_decode( substr( $value, 12 ), true );
+			if ( false === $raw || strlen( $raw ) <= 48 ) {
+				return $as_array ? false : '';
+			}
+			$iv = substr( $raw, 0, 16 );
+			$hmac = substr( $raw, 16, 32 );
+			$cipher = substr( $raw, 48 );
+			$enc_key = hash( 'sha256', self::get_secret_salt( 'auth' ), true );
+			$mac_key = hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true );
+			$calc_hmac = hash_hmac( 'sha256', $iv . $cipher, $mac_key, true );
+			if ( ! hash_equals( $hmac, $calc_hmac ) ) {
+				return $as_array ? false : '';
+			}
+			$plain = openssl_decrypt( $cipher, 'AES-256-CBC', $enc_key, OPENSSL_RAW_DATA, $iv );
+			if ( false === $plain ) {
+				return $as_array ? false : '';
+			}
+			$decoded = json_decode( $plain, true );
+			if ( $as_array ) {
+				return is_array( $decoded ) ? $decoded : false;
+			}
+			return is_string( $decoded ) ? $decoded : '';
 		}
 
 		public static function system_info() {
@@ -429,12 +542,13 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			return function_exists( 'is_amp_endpoint' ) && is_amp_endpoint();
 		}
 
-		public function generate_random( $length = 10 ) {
+		public static function generate_random( $length = 10 ) {
 			$characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 			$charactersLength = strlen( $characters );
 			$randomString = '';
 			for ( $i = 0; $i < $length; $i++ ) {
-				$randomString .= $characters[random_int( 0, $charactersLength - 1 )];
+				$idx = function_exists( 'random_int' ) ? random_int( 0, $charactersLength - 1 ) : mt_rand( 0, $charactersLength - 1 );
+				$randomString .= $characters[ $idx ];
 			}
 			return $randomString;
 		}

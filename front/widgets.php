@@ -24,48 +24,37 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 	}
 
 	public function load_styles_scripts() {
-		if ( AIWP_Tools::is_amp() ){
+		if ( AIWP_Tools::is_amp() ) {
 			return;
 		}
-		$lang = get_bloginfo( 'language' );
-		$lang = explode( '-', $lang );
-		$lang = $lang[0];
 		wp_enqueue_style( 'aiwp-front-widget', AIWP_URL . 'front/css/widgets' . AIWP_Tools::script_debug_suffix() . '.css', null, AIWP_CURRENT_VERSION );
 		wp_enqueue_script( 'aiwp-front-widget', AIWP_URL . 'front/js/widgets' . AIWP_Tools::script_debug_suffix() . '.js', array( 'jquery' ), AIWP_CURRENT_VERSION );
 		wp_enqueue_script( 'googlecharts', 'https://www.gstatic.com/charts/loader.js', array(), null );
 	}
 
 	public function widget( $args, $instance ) {
-		if ( AIWP_Tools::is_amp() ){
+		if ( AIWP_Tools::is_amp() ) {
 			return;
 		}
-		$widget_title = apply_filters( 'widget_title', $instance['title'] );
+		$widget_title = apply_filters( 'widget_title', isset( $instance['title'] ) ? $instance['title'] : '' );
 		$title = __( "Sessions", 'analytics-insights' );
-		echo "\n<!-- BEGIN Analytics Insights v" . AIWP_CURRENT_VERSION . " Widget - https://wordpress.org/plugins/analytics-insights/ -->\n";
+		echo "
+<!-- BEGIN Analytics Insights v" . esc_html( AIWP_CURRENT_VERSION ) . " Widget - https://wordpress.org/plugins/analytics-insights/ -->
+";
 		echo $args['before_widget'];
 		if ( ! empty( $widget_title ) ) {
-			echo $args['before_title'] . esc_attr( $widget_title ) . $args['after_title'];
+			echo $args['before_title'] . esc_html( $widget_title ) . $args['after_title'];
 		}
-		if ( isset( $this->aiwp->config->options['theme_color'] ) ) {
-			$css = "colors:['" . esc_attr( $this->aiwp->config->options['theme_color'] ) . "','" . esc_attr( AIWP_Tools::colourVariator( $this->aiwp->config->options['theme_color'], - 20 ) ) . "'],\n";
-			// $color = $this->aiwp->config->options['theme_color'];
-		} else {
-			$css = "";
-			// $color = "#3366CC";
-		}
-		ob_start();
-		if ( $instance['anonim'] ) {
-			$formater = "var formatter = new google.visualization.NumberFormat({
-					  suffix: '%',
-					  fractionDigits: 2
-					});
+		$theme_color = ( isset( $this->aiwp->config->options['theme_color'] ) && preg_match( '/^#[a-f0-9]{6}$/i', $this->aiwp->config->options['theme_color'] ) )
+			? $this->aiwp->config->options['theme_color']
+			: '#1e73be';
+		$colors_json = wp_json_encode( array( $theme_color, AIWP_Tools::colourVariator( $theme_color, -20 ) ) );
 
-					formatter.format(data, 1);";
-		} else {
-			$formater = '';
-		}
+		ob_start();
+		$is_anonim = ! empty( $instance['anonim'] );
+		$period_val = isset( $instance['period'] ) ? $instance['period'] : '7daysAgo';
 		$periodtext = "";
-		switch ( $instance['period'] ) {
+		switch ( $period_val ) {
 			case '7daysAgo' :
 				$periodtext = sprintf( __( 'Last %d Days', 'analytics-insights' ), 7 );
 				break;
@@ -79,7 +68,8 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 				$periodtext = "";
 				break;
 		}
-		switch ( $instance['display'] ) {
+		$display_val = isset( $instance['display'] ) ? (string) $instance['display'] : '1';
+		switch ( $display_val ) {
 			case '1' :
 				echo '<div id="aiwp-widget"><div id="aiwp-widgetchart"></div><div id="aiwp-widgettotals"></div></div>';
 				break;
@@ -94,19 +84,19 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 <script type="text/javascript">
 	google.charts.load('current', {'packages':['corechart']});
 	google.charts.setOnLoadCallback( AIWPWidgetLoad );
-	function AIWPWidgetLoad (){
-		jQuery.post("<?php echo admin_url( 'admin-ajax.php' ); ?>", {action: "ajax_frontwidget_report", aiwp_number: "<?php echo esc_js( $this->number ); ?>", aiwp_optionname: "<?php  echo esc_js( $this->option_name ); ?>" }, function(response){
-			if (!(!isNaN(parseFloat(response)) && isFinite(response)) && Array.isArray(response)){
-				if (jQuery("#aiwp-widgetchart")[0]){
-					aiwpFrontWidgetData = response[0];
-					aiwp_drawFrontWidgetChart(aiwpFrontWidgetData);
+	function AIWPWidgetLoad() {
+		jQuery.post(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {action: "ajax_frontwidget_report", aiwp_number: <?php echo (int) $this->number; ?>}, function(response) {
+			if (!(!isNaN(parseFloat(response)) && isFinite(response)) && Array.isArray(response)) {
+				if (jQuery("#aiwp-widgetchart")[0]) {
+					window.aiwpFrontWidgetData = response[0];
+					aiwp_drawFrontWidgetChart(window.aiwpFrontWidgetData);
 				}
-				if (jQuery("#aiwp-widgettotals")[0]){
+				if (jQuery("#aiwp-widgettotals")[0]) {
 					aiwp_drawFrontWidgetTotals(response[1]);
 				}
-			}else{
+			} else {
 				jQuery("#aiwp-widgetchart").css({"background-color":"#F7F7F7","height":"auto","padding-top":"50px","padding-bottom":"50px","color":"#000","text-align":"center"});
-				jQuery("#aiwp-widgetchart").html("<?php __( "This report is unavailable", 'analytics-insights' ); ?> ("+response+")");
+				jQuery("#aiwp-widgetchart").text(<?php echo wp_json_encode( __( "This report is unavailable", 'analytics-insights' ) ); ?> + " (" + String(response) + ")");
 			}
 		});
 	}
@@ -115,28 +105,37 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 		var options = {
 			legend: { position: "none" },
 			pointSize: "3",
-			<?php echo wp_kses( $css, array() ); ?>
-			title: "<?php echo esc_js( $title ); ?>",
+			colors: <?php echo $colors_json; ?>,
+			title: <?php echo wp_json_encode( $title, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>,
 			titlePosition: "in",
 			chartArea: { width: "95%", height: "75%" },
-			hAxis: { textPosition: "none"},
-			vAxis: { textPosition: "none", minValue: 0, gridlines: { color: "transparent" }, baselineColor: "transparent"}
-		}
+			hAxis: { textPosition: "none" },
+			vAxis: { textPosition: "none", minValue: 0, gridlines: { color: "transparent" }, baselineColor: "transparent" }
+		};
 		var chart = new google.visualization.AreaChart(document.getElementById("aiwp-widgetchart"));
-		<?php echo wp_kses( $formater, array() ); ?>
+		<?php if ( $is_anonim ) : ?>
+		var formatter = new google.visualization.NumberFormat({ suffix: '%', fractionDigits: 2 });
+		formatter.format(data, 1);
+		<?php endif; ?>
 		chart.draw(data, options);
 	}
 	function aiwp_drawFrontWidgetTotals(response) {
-		if ( null == response ){
+		if (null == response) {
 			response = 0;
 		}
-		jQuery("#aiwp-widgettotals").html('<div class="aiwp-left"><?php _e( "Period:", 'analytics-insights' ); ?></div> <div class="aiwp-right"><?php echo esc_html( $periodtext ); ?> </div><div class="aiwp-left"><?php _e( "Sessions:", 'analytics-insights' ); ?></div> <div class="aiwp-right">'+response+'</div>');
+		var $totals = jQuery("#aiwp-widgettotals").empty();
+		$totals.append(jQuery('<div class="aiwp-left"></div>').text(<?php echo wp_json_encode( __( "Period:", 'analytics-insights' ) ); ?>));
+		$totals.append(' ');
+		$totals.append(jQuery('<div class="aiwp-right"></div>').text(<?php echo wp_json_encode( $periodtext ); ?>));
+		$totals.append(jQuery('<div class="aiwp-left"></div>').text(<?php echo wp_json_encode( __( "Sessions:", 'analytics-insights' ) ); ?>));
+		$totals.append(' ');
+		$totals.append(jQuery('<div class="aiwp-right"></div>').text(String(response)));
 	}
 </script>
 <?php
-		if ( 1 == $instance['give_credits'] ) :
+		if ( ! empty( $instance['give_credits'] ) && 1 == (int) $instance['give_credits'] ) :
 			?>
-<div style="text-align: right; width: 100%; font-size: 0.8em; clear: both; margin-right: 5px;"><?php _e( 'generated by', 'analytics-insights' ); ?> <a href="https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/?utm_source=aiwp_report&utm_medium=link&utm_content=frontend-reports-widget&utm_campaign=aiwp" rel="nofollow" style="text-decoration: none; font-size: 1em;">Analytics Insights</a>&nbsp;
+<div style="text-align: right; width: 100%; font-size: 0.8em; clear: both; margin-right: 5px;"><?php esc_html_e( 'generated by', 'analytics-insights' ); ?> <a href="https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/?utm_source=aiwp_report&utm_medium=link&utm_content=frontend-reports-widget&utm_campaign=aiwp" rel="nofollow noopener noreferrer" style="text-decoration: none; font-size: 1em;">Analytics Insights</a>&nbsp;
 </div>
 <?php
 		endif;
@@ -147,7 +146,9 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 		}
 		echo $widget_content;
 		echo $args['after_widget'];
-		echo "\n<!-- END AIWP Widget -->\n";
+		echo "
+<!-- END AIWP Widget -->
+";
 	}
 
 	public function form( $instance ) {
@@ -192,11 +193,13 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 
 	public function update( $new_instance, $old_instance ) {
 		$instance = array();
-		$instance['title'] = ( ! empty( $new_instance['title'] ) ) ? strip_tags( $new_instance['title'] ) : 'Analytics Stats';
-		$instance['period'] = ( ! empty( $new_instance['period'] ) ) ? strip_tags( $new_instance['period'] ) : '7daysAgo';
-		$instance['display'] = ( ! empty( $new_instance['display'] ) ) ? strip_tags( $new_instance['display'] ) : 1;
-		$instance['give_credits'] = ( ! empty( $new_instance['give_credits'] ) ) ? strip_tags( $new_instance['give_credits'] ) : 0;
-		$instance['anonim'] = ( ! empty( $new_instance['anonim'] ) ) ? strip_tags( $new_instance['anonim'] ) : 0;
+		$instance['title'] = ( ! empty( $new_instance['title'] ) ) ? sanitize_text_field( $new_instance['title'] ) : 'Analytics Stats';
+		$allowed_periods = array( '7daysAgo', '14daysAgo', '30daysAgo' );
+		$instance['period'] = ( ! empty( $new_instance['period'] ) && in_array( $new_instance['period'], $allowed_periods, true ) ) ? $new_instance['period'] : '7daysAgo';
+		$display_int = ! empty( $new_instance['display'] ) ? (int) $new_instance['display'] : 1;
+		$instance['display'] = in_array( $display_int, array( 1, 2, 3 ), true ) ? $display_int : 1;
+		$instance['give_credits'] = ! empty( $new_instance['give_credits'] ) ? 1 : 0;
+		$instance['anonim'] = ! empty( $new_instance['anonim'] ) ? 1 : 0;
 		return $instance;
 	}
 }

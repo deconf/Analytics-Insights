@@ -114,7 +114,7 @@ if ( ! defined( 'ABSPATH' ) )
 					'redirect_uri' => $this->redirect_uri,
 					'grant_type' => 'authorization_code',
 				);
-				$request_args = array( 'body' => $token_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
+				$request_args = array( 'timeout' => 15, 'body' => $token_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
 				// @formatter:on
 				$response = wp_remote_post( $this->token_uri, $request_args );
 				if ( is_wp_error( $response ) ) {
@@ -161,7 +161,7 @@ if ( ! defined( 'ABSPATH' ) )
 						'grant_type' => 'refresh_token'
 					);
 					// @formatter:on
-					$request_args = array( 'body' => $post_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
+					$request_args = array( 'timeout' => 15, 'body' => $post_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
 					if ( $this->aiwp->config->options['user_api'] ) {
 						$token_uri = 'https://oauth2.googleapis.com/token';
 					} else {
@@ -253,7 +253,7 @@ if ( ! defined( 'ABSPATH' ) )
 						'token' => $token['refresh_token'],
 					);
 					// @formatter:on
-					$request_args = array( 'body' => $post_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
+					$request_args = array( 'timeout' => 15, 'body' => $post_data, 'headers' => array( 'Referer' => AIWP_CURRENT_VERSION ) );
 					$response = wp_remote_post( $this->revoke_uri, $request_args );
 				}
 			}
@@ -338,7 +338,11 @@ if ( ! defined( 'ABSPATH' ) )
 			 */
 			public function refresh_profiles_ga4() {
 
+				$ga4_webstreams_list = array();
 				$token = (array) $this->aiwp->config->options['token'];
+				if ( empty( $token['access_token'] ) ) {
+					return $ga4_webstreams_list;
+				}
 				$access_token = $token['access_token'];
 				$pageSize = 100;
 				// @formatter:off
@@ -351,9 +355,9 @@ if ( ! defined( 'ABSPATH' ) )
 				do {
 					$accountsEndpoint = "https://analyticsadmin.googleapis.com/v1beta/accounts?pageSize={$pageSize}";
 					if ( $accountPageToken ) {
-						$accountsEndpoint .= "&pageToken={$accountPageToken}";
+						$accountsEndpoint .= '&pageToken=' . rawurlencode( $accountPageToken );
 					}
-					$accountsResponse = wp_remote_get( $accountsEndpoint, array( 'headers' => $headers ) );
+					$accountsResponse = wp_remote_get( $accountsEndpoint, array( 'timeout' => 30, 'headers' => $headers ) );
 					if ( is_wp_error( $accountsResponse ) ) {
 						$timeout = $this->get_timeouts();
 						AIWP_Tools::set_error( $accountsResponse, $timeout );
@@ -378,11 +382,14 @@ if ( ! defined( 'ABSPATH' ) )
 							foreach ( $accountsData['accounts'] as $account ) {
 								$propertyPageToken = null;
 								do {
-									$propertiesEndpoint = "https://analyticsadmin.googleapis.com/v1beta/properties?filter=parent:{$account['name']}&pageSize={$pageSize}";
-									if ( $propertyPageToken ) {
-										$propertiesEndpoint .= "&pageToken={$propertyPageToken}";
+									if ( empty( $account['name'] ) || ! preg_match( '/^accounts\/[0-9]+$/', $account['name'] ) ) {
+										break;
 									}
-									$propertiesResponse = wp_remote_get( $propertiesEndpoint, array( 'headers' => $headers ) );
+									$propertiesEndpoint = 'https://analyticsadmin.googleapis.com/v1beta/properties?filter=' . rawurlencode( 'parent:' . $account['name'] ) . "&pageSize={$pageSize}";
+									if ( $propertyPageToken ) {
+										$propertiesEndpoint .= '&pageToken=' . rawurlencode( $propertyPageToken );
+									}
+									$propertiesResponse = wp_remote_get( $propertiesEndpoint, array( 'timeout' => 30, 'headers' => $headers ) );
 									if ( is_wp_error( $propertiesResponse ) ) {
 										$timeout = $this->get_timeouts();
 										AIWP_Tools::set_error( $propertiesResponse, $timeout );
@@ -407,11 +414,14 @@ if ( ! defined( 'ABSPATH' ) )
 											foreach ( $propertiesData['properties'] as $property ) {
 												$datastreamsPageToken = null;
 												do {
+													if ( empty( $property['name'] ) || ! preg_match( '/^properties\/[0-9]+$/', $property['name'] ) ) {
+														break;
+													}
 													$datastreamsEndpoint = "https://analyticsadmin.googleapis.com/v1beta/{$property['name']}/dataStreams?pageSize={$pageSize}";
 													if ( $datastreamsPageToken ) {
-														$datastreamsEndpoint .= "&pageToken={$datastreamsPageToken}";
+														$datastreamsEndpoint .= '&pageToken=' . rawurlencode( $datastreamsPageToken );
 													}
-													$datastreamsResponse = wp_remote_get( $datastreamsEndpoint, array( 'headers' => $headers ) );
+													$datastreamsResponse = wp_remote_get( $datastreamsEndpoint, array( 'timeout' => 30, 'headers' => $headers ) );
 													if ( is_wp_error( $datastreamsResponse ) ) {
 														$timeout = $this->get_timeouts();
 														AIWP_Tools::set_error( $datastreamsResponse, $timeout );
@@ -500,6 +510,9 @@ if ( ! defined( 'ABSPATH' ) )
 					}
 					$projectIdArr = explode( '/dataStreams/', $projectId );
 					$projectId = $projectIdArr[0];
+					if ( ! preg_match( '/^properties\/[0-9]+$/', $projectId ) ) {
+						return 626;
+					}
 					$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $projectId . ':runReport';
 					$quotauser = $this->get_serial( $this->quotauser . $projectId );
 					$api_url = $api_url . '?quotaUser=' . $quotauser;
@@ -593,7 +606,7 @@ if ( ! defined( 'ABSPATH' ) )
 						}
 					}
 					$request_body_json = json_encode( $request_body );
-					$args = array( 'headers' => $headers, 'body' => $request_body_json );
+					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
 					$response = wp_remote_post( $api_url, $args );
 					if ( is_wp_error( $response ) ) {
 						$timeout = $this->get_timeouts();
@@ -1217,6 +1230,9 @@ if ( ! defined( 'ABSPATH' ) )
 				$dimensions1 = array( 'deviceCategory' );
 				$projectIdArr = explode( '/dataStreams/', $projectId );
 				$projectId = $projectIdArr[0];
+				if ( ! preg_match( '/^properties\/[0-9]+$/', $projectId ) ) {
+					return 626;
+				}
 				$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $projectId . ':runRealtimeReport';
 				$quotauser = $this->get_serial( $this->quotauser . $projectId );
 				$api_url = $api_url . '?quotaUser=' . $quotauser;
@@ -1260,7 +1276,7 @@ if ( ! defined( 'ABSPATH' ) )
 					// Get Page Data
 					$headers = array( 'Authorization' => 'Bearer ' . $access_token, 'Content-Type' => 'application/json' );
 					$request_body_json = json_encode( $request_body );
-					$args = array( 'headers' => $headers, 'body' => $request_body_json );
+					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
 					$response = wp_remote_post( $api_url, $args );
 					if ( is_wp_error( $response ) ) {
 						$timeout = $this->get_timeouts();
@@ -1300,7 +1316,7 @@ if ( ! defined( 'ABSPATH' ) )
 					}
 					$headers = array( 'Authorization' => 'Bearer ' . $access_token, 'Content-Type' => 'application/json' );
 					$request_body_json = json_encode( $request_body );
-					$args = array( 'headers' => $headers, 'body' => $request_body_json );
+					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
 					$response = wp_remote_post( $api_url, $args );
 					if ( is_wp_error( $response ) ) {
 						$timeout = $this->get_timeouts();
