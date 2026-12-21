@@ -26,7 +26,7 @@ function aiwpRedirect() {
 	}
 	aiwpRedirectCalled = true;
 	if ( aiwpDefaultPrevented === false ) {
-		if ( typeof aiwpRedirectLink === 'string' && ( /^https?:\/\//i.test( aiwpRedirectLink ) || aiwpRedirectLink.indexOf( '/' ) === 0 ) ) {
+		if ( typeof aiwpRedirectLink === 'string' && ( /^https?:\/\//i.test( aiwpRedirectLink ) || /^\/(?!\/)/.test( aiwpRedirectLink ) ) ) {
 			document.location.href = aiwpRedirectLink;
 		}
 	} else {
@@ -71,7 +71,7 @@ function aiwp_send_event( category, action, label, withCallBack ) {
 jQuery( window ).on( 'load', function () {
 
 	var downloadsReg = aiwpUAEventsData.options[ 'event_downloads' ]
-		? aiwpSafeRegExp( '.*\.(' + aiwpUAEventsData.options[ 'event_downloads' ] + ')(\?.*)?$' )
+		? aiwpSafeRegExp( '.*\\.(' + aiwpUAEventsData.options[ 'event_downloads' ] + ')(\\?.*)?$' )
 		: null;
 
 	if ( aiwpUAEventsData.options[ 'event_tracking' ] ) {
@@ -144,7 +144,7 @@ jQuery( window ).on( 'load', function () {
 	}
 
 	if ( aiwpUAEventsData.options[ 'event_affiliates' ] && aiwpUAEventsData.options[ 'aff_tracking' ] ) {
-		var affReg = aiwpSafeRegExp( '(' + aiwpUAEventsData.options[ 'event_affiliates' ].replace( /\//g, '\/' ) + ')' );
+		var affReg = aiwpSafeRegExp( '(' + aiwpUAEventsData.options[ 'event_affiliates' ] + ')' );
 		if ( affReg ) {
 			// Track Affiliates
 			jQuery( 'a' ).filter( function () {

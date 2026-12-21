@@ -49,18 +49,28 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 				}
 			}
 
-			$allowed_dates = array( 'today', 'yesterday', '7daysAgo', '14daysAgo', '30daysAgo', '90daysAgo', '365daysAgo', '1095daysAgo', 'false', '' );
 			$from = isset( $_POST['from'] ) ? sanitize_text_field( wp_unslash( $_POST['from'] ) ) : '';
 			$to = isset( $_POST['to'] ) ? sanitize_text_field( wp_unslash( $_POST['to'] ) ) : '';
-			if ( ! in_array( $from, $allowed_dates, true ) || ! in_array( $to, $allowed_dates, true ) ) {
-				wp_die( 627 );
+			$query = isset( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : '';
+			$filter_id = ( isset( $_POST['filter'] ) && false !== $_POST['filter'] && 'false' !== $_POST['filter'] && '' !== $_POST['filter'] ) ? absint( $_POST['filter'] ) : false;
+
+			if ( ! $filter_id && ! $this->aiwp->config->options['dashboard_widget'] ) {
+				wp_die( 631 );
+			}
+			if ( $filter_id && ( ! $this->aiwp->config->options['backend_item_reports'] || ! current_user_can( 'read_post', $filter_id ) || ( post_password_required( $filter_id ) && ! current_user_can( 'edit_post', $filter_id ) ) ) ) {
+				wp_die( 631 );
 			}
 
-			$query = isset( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : '';
-			$filter_id = ( isset( $_POST['filter'] ) && false !== $_POST['filter'] && '' !== $_POST['filter'] ) ? absint( $_POST['filter'] ) : false;
-
-			if ( $filter_id && ! $this->aiwp->config->options['backend_item_reports'] ) {
-				wp_die( 631 );
+			$queries = array_slice( array_filter( array_map( 'trim', explode( ',', $query ) ) ), 0, 6 );
+			if ( $filter_id ) {
+				$queries = array_values( array_diff( $queries, array( 'realtime', '404errors', 'contentpages' ) ) );
+			}
+			if ( empty( $queries ) ) {
+				wp_die( 627 );
+			}
+			$is_realtime = ( ! $filter_id && 1 === count( $queries ) && 'realtime' === $queries[0] );
+			if ( ! $is_realtime && ! AIWP_Tools::is_valid_date_range( $from, $to ) ) {
+				wp_die( 627 );
 			}
 
 			$allowed_metrics = array( 'sessions', 'users', 'pageviews' );
@@ -75,7 +85,7 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 				ob_clean();
 			}
 
-			if ( $this->aiwp->config->options['token'] && $this->aiwp->config->options['webstream_jail'] && $from && $to ) {
+			if ( $this->aiwp->config->options['token'] && $this->aiwp->config->options['webstream_jail'] && ( $is_realtime || ( $from && $to ) ) ) {
 				if ( null === $this->aiwp->gapi_controller ) {
 					$this->aiwp->gapi_controller = new AIWP_GAPI_Controller();
 				}
@@ -92,14 +102,8 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 				$this->aiwp->gapi_controller->timeshift = (int) current_time( 'timestamp' ) - time();
 			}
 			if ( $filter_id ) {
-				$permalink = get_permalink( $filter_id );
-				if ( ! $permalink ) {
-					wp_die( 625 );
-				}
-				$uri_parts = explode( '/', $permalink, 4 );
-				if ( isset( $uri_parts[3] ) ) {
-					$uri = '/' . $uri_parts[3];
-				} else {
+				$uri = AIWP_Tools::extract_uri_from_permalink( get_permalink( $filter_id ) );
+				if ( ! $uri ) {
 					wp_die( 625 );
 				}
 				// allow URL correction before sending an API request
@@ -110,10 +114,6 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 				}
 			} else {
 				$filter = false;
-			}
-			$queries = array_slice( array_filter( array_map( 'trim', explode( ',', $query ) ) ), 0, 6 );
-			if ( empty( $queries ) ) {
-				wp_die( 627 );
 			}
 			$results = array();
 			foreach ( $queries as $value ) {

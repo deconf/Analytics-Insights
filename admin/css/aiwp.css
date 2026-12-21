@@ -362,7 +362,7 @@ table.aiwp-settings-options {
 
 /* Form Labels & Native Inputs (Zero JS FOUC on Selects) */
 td.aiwp-settings-title,
-td.info {
+.aiwp-settings-wrap td.info {
 	width: 200px;
 	padding-left: 4px;
 	padding-right: 16px;
@@ -642,7 +642,7 @@ input.aiwp-settings-switchoo-checkbox:disabled + .aiwp-switch-slider {
 	cursor: not-allowed;
 }
 
-.switch-desc {
+.aiwp-settings-wrap .switch-desc {
 	float: none;
 	margin: 0;
 	font-size: 13.5px;
@@ -652,7 +652,7 @@ input.aiwp-settings-switchoo-checkbox:disabled + .aiwp-switch-slider {
 	cursor: pointer;
 }
 
-.switch-desc::first-letter {
+.aiwp-settings-wrap .switch-desc::first-letter {
 	text-transform: uppercase;
 }
 
@@ -952,8 +952,44 @@ pre.aiwp-settings-logdata span {
 
 .aiwp-social-stack {
 	display: flex;
-	flex-direction: column;
-	gap: 12px;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.aiwp-social-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	border-radius: 7px;
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.4;
+	text-decoration: none;
+	transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.aiwp-social-btn .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+	line-height: 16px;
+}
+
+.aiwp-social-btn.is-youtube {
+	background: #dc2626;
+	color: #ffffff;
+}
+
+.aiwp-social-btn.is-x {
+	background: #0f172a;
+	color: #ffffff;
+}
+
+.aiwp-social-btn:hover,
+.aiwp-social-btn:focus {
+	color: #ffffff;
+	opacity: 0.9;
 }
 
 /* Responsive Breakpoints */

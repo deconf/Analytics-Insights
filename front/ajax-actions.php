@@ -39,15 +39,18 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 				wp_die( 631 );
 			}
 
-			$allowed_dates = array( 'today', 'yesterday', '7daysAgo', '14daysAgo', '30daysAgo', '90daysAgo', '365daysAgo', '1095daysAgo' );
 			$from = isset( $_POST['from'] ) ? sanitize_text_field( wp_unslash( $_POST['from'] ) ) : '';
 			$to = isset( $_POST['to'] ) ? sanitize_text_field( wp_unslash( $_POST['to'] ) ) : '';
-			if ( ! in_array( $from, $allowed_dates, true ) || ! in_array( $to, $allowed_dates, true ) ) {
+			if ( ! AIWP_Tools::is_valid_date_range( $from, $to ) ) {
 				wp_die( 627 );
 			}
 
 			$query = isset( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : '';
-			$uri = isset( $_POST['filter'] ) ? sanitize_text_field( wp_unslash( $_POST['filter'] ) ) : '';
+			$raw_filter = isset( $_POST['filter'] ) ? wp_unslash( $_POST['filter'] ) : '/';
+			$uri = AIWP_Tools::clean_request_uri( $raw_filter );
+			if ( ! isset( $_POST['filter_security'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['filter_security'] ) ), 'aiwp_front_uri_' . $uri ) ) {
+				wp_die( 630 );
+			}
 
 			$allowed_metrics = array( 'sessions', 'users', 'pageviews' );
 			$metric = isset( $_POST['metric'] ) ? sanitize_text_field( wp_unslash( $_POST['metric'] ) ) : 'pageviews';
@@ -76,7 +79,6 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 			} else {
 				$this->aiwp->gapi_controller->timeshift = (int) current_time( 'timestamp' ) - time();
 			}
-			$uri = '/' . ltrim( $uri, '/' );
 			// allow URL correction before sending an API request
 			$filter = apply_filters( 'aiwp_frontenditem_uri', $uri );
 			$lastchar = substr( $filter, - 1 );
@@ -84,6 +86,7 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 				$filter = $filter . $profile_info[6];
 			}
 			$queries = array_slice( array_filter( array_map( 'trim', explode( ',', $query ) ) ), 0, 6 );
+			$queries = array_values( array_diff( $queries, array( 'realtime', '404errors', 'contentpages' ) ) );
 			if ( empty( $queries ) ) {
 				wp_die( 627 );
 			}
@@ -145,7 +148,12 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 			} else {
 				$this->aiwp->gapi_controller->timeshift = (int) current_time( 'timestamp' ) - time();
 			}
-			wp_send_json( $this->aiwp->gapi_controller->frontend_widget_stats_ga4( $projectId, $period, $anonim ) );
+			$display_mode = isset( $instance['display'] ) ? (int) $instance['display'] : 1;
+			$stats = $this->aiwp->gapi_controller->frontend_widget_stats_ga4( $projectId, $period, $anonim );
+			if ( 3 === $display_mode && is_array( $stats ) ) {
+				$stats[0] = array();
+			}
+			wp_send_json( $stats );
 		}
 	}
 }

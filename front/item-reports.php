@@ -21,7 +21,7 @@ if ( ! class_exists( 'AIWP_Frontend_Item_Reports' ) ) {
 		}
 
 		function custom_adminbar_node( $wp_admin_bar ) {
-			if ( AIWP_Tools::is_amp() ){
+			if ( ! AIWP_Tools::can_view_frontend_item_report() ) {
 				return;
 			}
 			if ( AIWP_Tools::check_roles( $this->aiwp->config->options['access_front'] ) && $this->aiwp->config->options['frontend_item_reports'] ) {

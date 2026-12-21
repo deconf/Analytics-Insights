@@ -6,7 +6,8 @@
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
 
-#aiwp-widget {
+#aiwp-widget,
+.aiwp-front-widget {
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
 	background: #ffffff;
 	border: 1px solid #e2e8f0;
@@ -18,12 +19,77 @@
 	color: #0f172a;
 }
 
-#aiwp-widgetchart {
+#aiwp-widgetchart,
+.aiwp-front-widgetchart {
 	width: 100%;
 	height: 190px;
 }
 
-#aiwp-widget .google-visualization-tooltip {
+#aiwp-widgetchart:empty,
+.aiwp-front-widgetchart:empty {
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background-color: #f8fafc;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20400%20180%22%20preserveAspectRatio=%22none%22%3E%20%3Cline%20x1=%220%22%20y1=%2236%22%20x2=%22400%22%20y2=%2236%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cline%20x1=%220%22%20y1=%2284%22%20x2=%22400%22%20y2=%2284%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cline%20x1=%220%22%20y1=%22132%22%20x2=%22400%22%20y2=%22132%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cpath%20d=%22M0,138%20C48,102%2082,126%20132,114%20C178,103%20206,46%20248,48%20C290,50%20322,106%20362,88%20C380,80%20392,66%20400,58%20L400,180%20L0,180%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Cpath%20d=%22M0,138%20C48,102%2082,126%20132,114%20C178,103%20206,46%20248,48%20C290,50%20322,106%20362,88%20C380,80%20392,66%20400,58%22%20fill=%22none%22%20stroke=%22%23cbd5e1%22%20stroke-width=%222%22%20stroke-opacity=%220.7%22/%3E%20%3C/svg%3E');
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+#aiwp-widgetchart:empty::after,
+.aiwp-front-widgetchart:empty::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.65) 50%, rgba(255, 255, 255, 0) 100%);
+	transform: translateX(-100%);
+	animation: aiwp-front-sweep 1.5s ease-in-out infinite;
+	pointer-events: none;
+}
+
+.aiwp-front-widgettotals .aiwp-card-value.aiwp-val-loading {
+	color: transparent !important;
+	position: relative;
+	user-select: none;
+}
+
+.aiwp-front-widgettotals .aiwp-card-value.aiwp-val-loading::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 58px;
+	max-width: 70%;
+	height: 13px;
+	transform: translate(-50%, -50%);
+	border-radius: 4px;
+	background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+	background-size: 200% 100%;
+	animation: aiwp-front-pill 1.4s ease-in-out infinite;
+}
+
+@keyframes aiwp-front-sweep {
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes aiwp-front-pill {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
+}
+
+#aiwp-widget .google-visualization-tooltip,
+.aiwp-front-widget .google-visualization-tooltip {
 	border: 1px solid #cbd5e1 !important;
 	border-radius: 5px !important;
 	background-color: #ffffff !important;
@@ -37,20 +103,23 @@
 	white-space: nowrap !important;
 }
 
-#aiwp-widget .google-visualization-tooltip-item-list {
+#aiwp-widget .google-visualization-tooltip-item-list,
+.aiwp-front-widget .google-visualization-tooltip-item-list {
 	margin: 0 !important;
 	padding: 0 !important;
 	list-style: none !important;
 }
 
-#aiwp-widget .google-visualization-tooltip-item {
+#aiwp-widget .google-visualization-tooltip-item,
+.aiwp-front-widget .google-visualization-tooltip-item {
 	margin: 1px 0 !important;
 	padding: 0 !important;
 	font-size: 11px !important;
 	line-height: 1.3 !important;
 }
 
-#aiwp-widgettotals {
+#aiwp-widgettotals,
+.aiwp-front-widgettotals {
 	width: 100%;
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
@@ -59,11 +128,13 @@
 	box-sizing: border-box;
 }
 
-#aiwp-widgetchart + #aiwp-widgettotals {
+#aiwp-widgetchart + #aiwp-widgettotals,
+.aiwp-front-widgetchart + .aiwp-front-widgettotals {
 	margin-top: 10px;
 }
 
-#aiwp-widgettotals .aiwp-card {
+#aiwp-widgettotals .aiwp-card,
+.aiwp-front-widgettotals .aiwp-card {
 	background: #ffffff;
 	border: 1px solid #e2e8f0;
 	border-radius: 6px;
@@ -74,12 +145,14 @@
 	transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-#aiwp-widgettotals .aiwp-card:hover {
+#aiwp-widgettotals .aiwp-card:hover,
+.aiwp-front-widgettotals .aiwp-card:hover {
 	border-color: #cbd5e1;
 	box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06);
 }
 
-#aiwp-widgettotals .aiwp-card-label {
+#aiwp-widgettotals .aiwp-card-label,
+.aiwp-front-widgettotals .aiwp-card-label {
 	display: block;
 	font-size: 11px;
 	font-weight: 500;
@@ -91,7 +164,8 @@
 	text-overflow: ellipsis;
 }
 
-#aiwp-widgettotals .aiwp-card-value {
+#aiwp-widgettotals .aiwp-card-value,
+.aiwp-front-widgettotals .aiwp-card-value {
 	display: block;
 	font-size: 15px;
 	font-weight: 600;

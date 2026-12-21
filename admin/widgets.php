@@ -29,13 +29,13 @@ if ( ! class_exists( 'AIWP_Backend_Widgets' ) ) {
 		public function dashboard_widget() {
 			$projectId = 0;
 			if ( empty( $this->aiwp->config->options['token'] ) ) {
-				echo '<p>' . __( "This plugin needs an authorization:", 'analytics-insights' ) . '</p><form action="' . menu_page_url( 'aiwp_settings', false ) . '" method="POST">' . get_submit_button( __( "Authorize Plugin", 'analytics-insights' ), 'secondary' ) . '</form>';
+				echo '<p>' . __( "This plugin needs an authorization:", 'analytics-insights' ) . '</p><form action="' . esc_url( menu_page_url( 'aiwp_settings', false ) ) . '" method="POST">' . get_submit_button( __( "Authorize Plugin", 'analytics-insights' ), 'secondary' ) . '</form>';
 				return;
 			}
 			if ( $this->aiwp->config->options['webstream_jail'] ) {
 				$projectId = $this->aiwp->config->options['webstream_jail'];
 			} else {
-				echo '<p>' . __( "An admin should asign a default Google Analytics property.", 'analytics-insights' ) . '</p><form action="' . menu_page_url( 'aiwp_settings', false ) . '" method="POST">' . get_submit_button( __( "Select Domain", 'analytics-insights' ), 'secondary' ) . '</form>';
+				echo '<p>' . __( "An admin should asign a default Google Analytics property.", 'analytics-insights' ) . '</p><form action="' . esc_url( menu_page_url( 'aiwp_settings', false ) ) . '" method="POST">' . get_submit_button( __( "Select Domain", 'analytics-insights' ), 'secondary' ) . '</form>';
 				return;
 			}
 			if ( ! ( $projectId ) ) {

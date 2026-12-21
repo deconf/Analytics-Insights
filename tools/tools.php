@@ -20,14 +20,14 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 
 		public static function guess_default_domain( $profiles, $index = 3 ) {
 			$domain = get_option( 'siteurl' );
-			$domain = str_ireplace( array( 'http://', 'https://' ), '', $domain );
-			if ( ! empty( $profiles ) ) {
+			$domain = trim( str_ireplace( array( 'http://', 'https://' ), '', (string) $domain ), '/' );
+			if ( ! empty( $profiles ) && is_array( $profiles ) ) {
 				foreach ( $profiles as $items ) {
-					if ( strpos( $items[$index], $domain ) ) {
+					if ( '' !== $domain && isset( $items[ $index ] ) && false !== stripos( (string) $items[ $index ], $domain ) ) {
 						return $items[1];
 					}
 				}
-				return $profiles[0][1];
+				return isset( $profiles[0][1] ) ? $profiles[0][1] : '';
 			} else {
 				return '';
 			}
@@ -44,18 +44,99 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		}
 
 		public static function get_root_domain() {
-			$url = site_url();
-			$root = explode( '/', $url );
-			preg_match( '/(?P<domain>[a-z0-9][a-z0-9\-]{1,63}\.[a-z\.]{2,6})$/i', str_ireplace( 'www', '', isset( $root[2] ) ? $root[2] : $url ), $root );
-			if ( isset( $root['domain'] ) ) {
-				return $root['domain'];
-			} else {
-				return '';
+			$host = wp_parse_url( site_url(), PHP_URL_HOST );
+			if ( ! $host ) {
+				$url = site_url();
+				$root = explode( '/', $url );
+				$host = isset( $root[2] ) ? $root[2] : $url;
 			}
+			$host = preg_replace( '/^www\./i', '', strtolower( trim( (string) $host ) ) );
+			if ( preg_match( '/(?P<domain>[a-z0-9][a-z0-9\-]{0,62}\.[a-z\.]{2,63})$/i', $host, $matches ) ) {
+				return $matches['domain'];
+			}
+			return $host;
 		}
 
 		public static function strip_protocol( $domain ) {
 			return str_replace( array( "https://", "http://", " " ), "", $domain );
+		}
+
+		public static function clean_request_uri( $uri ) {
+			$uri = wp_kses_no_null( (string) $uri );
+			$uri = preg_replace( '/[\x00-\x1F\x7F<>\x22\x27]/', '', $uri );
+			$uri = substr( trim( $uri ), 0, 2048 );
+			return '/' . ltrim( $uri, '/' );
+		}
+
+		public static function can_view_frontend_item_report() {
+			if ( self::is_amp() || is_404() || is_search() ) {
+				return false;
+			}
+			if ( is_singular() ) {
+				$post_id = get_queried_object_id();
+				if ( ! $post_id || ! current_user_can( 'read_post', $post_id ) ) {
+					return false;
+				}
+				if ( post_password_required( $post_id ) && ! current_user_can( 'edit_post', $post_id ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		public static function extract_uri_from_permalink( $permalink ) {
+			if ( ! $permalink ) {
+				return false;
+			}
+			$parsed_path = wp_parse_url( $permalink, PHP_URL_PATH );
+			$parsed_query = wp_parse_url( $permalink, PHP_URL_QUERY );
+			$uri = $parsed_path ? $parsed_path : '/';
+			if ( $parsed_query && ! get_option( 'permalink_structure' ) ) {
+				$uri .= '?' . $parsed_query;
+			}
+			return self::clean_request_uri( $uri );
+		}
+
+		public static function get_frontend_report_uri() {
+			if ( is_singular() ) {
+				$post_id = get_queried_object_id();
+				if ( $post_id ) {
+					$uri = self::extract_uri_from_permalink( get_permalink( $post_id ) );
+					if ( $uri ) {
+						return $uri;
+					}
+				}
+			}
+			$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
+			$path = wp_parse_url( $raw_uri, PHP_URL_PATH );
+			$uri = $path ? $path : '/';
+			if ( ! get_option( 'permalink_structure' ) ) {
+				$raw_query = wp_parse_url( $raw_uri, PHP_URL_QUERY );
+				if ( $raw_query ) {
+					$qvars = array();
+					parse_str( $raw_query, $qvars );
+					$allowed_qvars = array_intersect_key( $qvars, array_flip( array( 'p', 'page_id', 'cat', 'tag', 'author', 'm', 'paged', 'post_type' ) ) );
+					$allowed_qvars = array_filter( $allowed_qvars, 'is_scalar' );
+					if ( ! empty( $allowed_qvars ) ) {
+						$uri .= '?' . http_build_query( $allowed_qvars, '', '&' );
+					}
+				}
+			}
+			return self::clean_request_uri( $uri );
+		}
+
+		public static function is_valid_date_range( $from, $to ) {
+			if ( 'today' === $from && 'today' === $to ) {
+				return true;
+			}
+			if ( 'yesterday' === $from && 'yesterday' === $to ) {
+				return true;
+			}
+			$rolling_ranges = array( '7daysAgo', '14daysAgo', '30daysAgo', '90daysAgo', '365daysAgo', '1095daysAgo' );
+			if ( 'yesterday' === $to && in_array( $from, $rolling_ranges, true ) ) {
+				return true;
+			}
+			return false;
 		}
 
 		public static function colourVariator( $colour, $per ) {
@@ -170,8 +251,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 */
 		public static function clear_cache() {
 			global $wpdb;
-			$like_pattern = '%' . $wpdb->esc_like( 'aiwp_cache_' ) . '%';
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like_pattern ) );
+			$cache_prefix = $wpdb->esc_like( '_aiwp_cache_' ) . '%';
+			$site_cache_prefix = $wpdb->esc_like( '_site_aiwp_cache_' ) . '%';
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix ) );
 		}
 
 		public static function delete_expired_cache() {
@@ -229,6 +311,7 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			if ( version_compare( $wp_version, '4.6.0', '<' ) ) {
 				return wp_get_sites( $args );
 			} else {
+				$blogs = array();
 				foreach ( get_sites( $args ) as $blog ) {
 					$blogs[] = (array) $blog; // Convert WP_Site object to array
 				}
@@ -304,7 +387,7 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 
 		public static function set_error( $e, $timeout, $ajax = false ) {
 			if ( $ajax ) {
-				self::set_cache( 'ajax_errors', esc_html( print_r( $e, true ) ), $timeout );
+				self::set_cache( 'ajax_errors', sanitize_textarea_field( print_r( $e, true ) ), $timeout );
 			} else {
 				if ( is_object( $e ) ) {
 					if ( method_exists( $e, 'get_error_code' ) && method_exists( $e, 'get_error_message' ) ) {
@@ -314,12 +397,12 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 						}
 						self::set_cache( 'api_errors', array( $e->get_error_code(), $e->get_error_message(), $e->get_error_data() ), $timeout );
 					} else {
-						self::set_cache( 'api_errors', array( 600, array(), esc_html( print_r( $e, true ) ) ), $timeout );
+						self::set_cache( 'api_errors', array( 600, array(), sanitize_textarea_field( print_r( $e, true ) ) ), $timeout );
 					}
 				} else if ( is_array( $e ) ) {
-					self::set_cache( 'api_errors', array( 601, array(), esc_html( print_r( $e, true ) ) ), $timeout );
+					self::set_cache( 'api_errors', array( 601, array(), sanitize_textarea_field( print_r( $e, true ) ) ), $timeout );
 				} else {
-					self::set_cache( 'api_errors', array( 602, array(), esc_html( print_r( $e, true ) ) ), $timeout );
+					self::set_cache( 'api_errors', array( 602, array(), sanitize_textarea_field( print_r( $e, true ) ) ), $timeout );
 				}
 				// Count Errors until midnight
 				$midnight = strtotime( "tomorrow 00:00:00" ); // UTC midnight
@@ -551,32 +634,6 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 				$randomString .= $characters[ $idx ];
 			}
 			return $randomString;
-		}
-
-		public static function report_errors() {
-			if ( AIWP_Tools::get_cache( 'api_errors' ) ) {
-				$info = AIWP_Tools::system_info();
-				$info .= 'AIWP Version: ' . AIWP_CURRENT_VERSION;
-				$sep = "\n---------------------------\n";
-				$error_report = $sep . print_r( AIWP_Tools::get_cache( 'api_errors' ), true );
-				$error_report .= $sep . AIWP_Tools::get_cache( 'errors_count' );
-				$error_report .= $sep . $info;
-				$error_report = urldecode( $error_report );
-				$url = AIWP_ENDPOINT_URL . 'aiwp-report.php';
-				/* @formatter:off */
-		$response = wp_remote_post( $url, array(
-		 'method' => 'POST',
-		 'timeout' => 45,
-		 'redirection' => 5,
-		 'httpversion' => '1.0',
-		 'blocking' => true,
-		 'headers' => array(),
-		 'body' => array( 'error_report' => esc_html( $error_report ) ),
-		 'cookies' => array()
-		 )
-		 );
-		/* @formatter:off */
-		 }
 		}
 
 		/** Keeps compatibility with WP < 5.3.0

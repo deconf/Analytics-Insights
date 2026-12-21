@@ -161,6 +161,9 @@ if ( ! class_exists( 'AIWP_Tracking_Analytics_Common' ) ) {
 		 * Outputs the Google Optimize tracking code
 		 */
 		public function optimize_output() {
+			if ( AIWP_Tools::is_amp() ) {
+				return;
+			}
 			AIWP_Tools::load_view( 'front/views/optimize-code.php', array( 'containerid' => $this->aiwp->config->options['optimize_containerid'] ) );
 		}
 
@@ -326,7 +329,9 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 		 * Outputs the Google Analytics tracking code
 		 */
 		public function output() {
-
+			if ( AIWP_Tools::is_amp() ) {
+				return;
+			}
 			$this->commands = array();
 			$this->build_commands();
 			$trackingcode = '';
@@ -562,7 +567,7 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 				$this->config['triggers']['aiwpScrollPings'] = array (
 					'on' => 'scroll',
 					'scrollSpec' => array(
-						'verticalBoundaries' => '&#91;25, 50, 75, 100&#93;',
+						'verticalBoundaries' => array( 25, 50, 75, 100 ),
 					),
 					'request' => 'ga4Event',
 					'vars' => array(
@@ -601,13 +606,14 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 		 * Outputs the Google Analytics tracking code for AMP
 		 */
 		public function output() {
+			if ( ! AIWP_Tools::is_amp() ) {
+				return;
+			}
 			$this->build_json();
 			$json = wp_json_encode( $this->config, JSON_PRETTY_PRINT | JSON_HEX_TAG );
-			$json = str_replace( array( '"&#91;', '&#93;"' ), array( '[', ']' ), $json ); // make verticalBoundaries a JavaScript array
 			$data = array( 'json' => $json );
 
 			AIWP_Tools::load_view( 'front/views/analytics-amp-code.php', $data, 2 );
-
 		}
 	}
 }

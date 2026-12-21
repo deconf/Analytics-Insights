@@ -85,6 +85,7 @@ class AIWP_Install {
 			$options['ga_optout'] = 0;
 			$options['tm_optout'] = 0;
 
-			add_option( 'aiwp_options', json_encode( $options ) );
+			add_option( 'aiwp_options', wp_json_encode( $options ) );
+			add_option( 'aiwp_version', AIWP_CURRENT_VERSION );
 	}
 }

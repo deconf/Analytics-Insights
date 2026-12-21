@@ -21,6 +21,15 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_Base' ) ) {
 
 		public function __construct() {
 			$this->aiwp = AIWP();
+			if ( ! empty( $this->aiwp->config->options['webstream_jail'] ) && ! empty( $this->aiwp->config->options['ga4_webstreams_list'] ) ) {
+				$webstream = AIWP_Tools::get_selected_profile( $this->aiwp->config->options['ga4_webstreams_list'], $this->aiwp->config->options['webstream_jail'] );
+				if ( isset( $webstream[3] ) && $webstream[3] ) {
+					$this->gaid = sanitize_text_field( $webstream[3] );
+				}
+			}
+			if ( empty( $this->gaid ) && ! empty( $this->aiwp->config->options['web_containerid'] ) ) {
+				$this->gaid = sanitize_text_field( $this->aiwp->config->options['web_containerid'] );
+			}
 		}
 
 		/**
@@ -174,11 +183,13 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_AMP' ) ) {
 		 * Outputs the Tag Manager code for AMP
 		 */
 		public function amp_output() {
+			if ( ! AIWP_Tools::is_amp() ) {
+				return;
+			}
 			$this->build_custom_dimensions();
 			$vars = array( 'vars' => $this->datalayer );
 			$json = wp_json_encode( $vars, JSON_PRETTY_PRINT | JSON_HEX_TAG );
 			$amp_containerid = $this->aiwp->config->options['amp_containerid'];
-			$json = str_replace( array( '"&#91;', '&#93;"' ), array( '[', ']' ), $json ); // make verticalBoundaries a JavaScript array
 			AIWP_Tools::load_view( 'front/views/tagmanager-amp-code.php', array( 'json' => $json, 'containerid' => $amp_containerid ) );
 		}
 	}

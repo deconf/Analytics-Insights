@@ -26,6 +26,17 @@ jQuery( document ).ready( function () {
 		return /^[a-z0-9_]+$/i.test( candidate ) ? candidate : null;
 	}
 
+	if ( window.location.href.indexOf( "page=aiwp_settings" ) !== -1 && window.history && typeof window.history.replaceState === "function" && ( window.location.search.indexOf( "code=" ) !== -1 || window.location.search.indexOf( "state=" ) !== -1 ) ) {
+		try {
+			var cleanUrl = new URL( window.location.href );
+			cleanUrl.searchParams.delete( "code" );
+			cleanUrl.searchParams.delete( "aiwp_access_code" );
+			cleanUrl.searchParams.delete( "state" );
+			cleanUrl.searchParams.delete( "scope" );
+			window.history.replaceState( null, document.title, cleanUrl.toString() );
+		} catch ( err ) {}
+	}
+
 	if ( window.location.href.indexOf( "page=aiwp_" ) !== -1 ) {
 		var ident = 'basic';
 		var fromHash = aiwpExtractTabId( window.location.hash );

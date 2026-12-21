@@ -68,22 +68,62 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 				$periodtext = "";
 				break;
 		}
+		$widget_num = (int) $this->number;
+		$widget_dom_id = 'aiwp-widget-' . $widget_num;
+		$chart_dom_id  = 'aiwp-widgetchart-' . $widget_num;
+		$totals_dom_id = 'aiwp-widgettotals-' . $widget_num;
+		$period_label   = rtrim( __( 'Period:', 'analytics-insights' ), ':' );
+		$sessions_label = rtrim( __( 'Sessions:', 'analytics-insights' ), ':' );
+		$totals_html    = '<div id="' . esc_attr( $totals_dom_id ) . '" class="aiwp-front-widgettotals">';
+		$totals_html   .= '<div class="aiwp-card"><span class="aiwp-card-label">' . esc_html( $period_label ) . '</span><span class="aiwp-card-value">' . esc_html( $periodtext ) . '</span></div>';
+		if ( ! $is_anonim ) {
+			$totals_html .= '<div class="aiwp-card"><span class="aiwp-card-label">' . esc_html( $sessions_label ) . '</span><span class="aiwp-card-value aiwp-front-sessions-val aiwp-val-loading">&nbsp;</span></div>';
+		}
+		$totals_html .= '</div>';
+
 		$display_val = isset( $instance['display'] ) ? (string) $instance['display'] : '1';
 		switch ( $display_val ) {
 			case '1' :
-				echo '<div id="aiwp-widget"><div id="aiwp-widgetchart"></div><div id="aiwp-widgettotals"></div></div>';
+				echo '<div id="' . esc_attr( $widget_dom_id ) . '" class="aiwp-front-widget"><div id="' . esc_attr( $chart_dom_id ) . '" class="aiwp-front-widgetchart"></div>' . $totals_html . '</div>';
 				break;
 			case '2' :
-				echo '<div id="aiwp-widget"><div id="aiwp-widgetchart"></div></div>';
+				echo '<div id="' . esc_attr( $widget_dom_id ) . '" class="aiwp-front-widget"><div id="' . esc_attr( $chart_dom_id ) . '" class="aiwp-front-widgetchart"></div></div>';
 				break;
 			case '3' :
-				echo '<div id="aiwp-widget"><div id="aiwp-widgettotals"></div></div>';
+				echo '<div id="' . esc_attr( $widget_dom_id ) . '" class="aiwp-front-widget">' . $totals_html . '</div>';
 				break;
 		}
 		?>
 <script type="text/javascript">
-	google.charts.load('current', {'packages':['corechart']});
-	google.charts.setOnLoadCallback( AIWPWidgetLoad );
+(function(widgetNum) {
+	var chartDomId = "aiwp-widgetchart-" + widgetNum;
+	var totalsDomId = "aiwp-widgettotals-" + widgetNum;
+	var cachedChartRows = null;
+	var frontChartsReady = false;
+	var pendingChartFn = null;
+
+	function whenFrontChartsReady(fn) {
+		if (frontChartsReady || (typeof google !== "undefined" && google.visualization && google.visualization.AreaChart)) {
+			frontChartsReady = true;
+			fn();
+		} else {
+			pendingChartFn = fn;
+		}
+	}
+
+	if (typeof google !== "undefined" && google.charts && <?php echo '3' === $display_val ? 'false' : 'true'; ?>) {
+		google.charts.load('current', {'packages':['corechart']});
+		google.charts.setOnLoadCallback(function() {
+			frontChartsReady = true;
+			if (pendingChartFn) {
+				var fn = pendingChartFn;
+				pendingChartFn = null;
+				fn();
+			}
+		});
+	}
+
+	jQuery(AIWPWidgetLoad);
 
 	function aiwp_monotoneCubicPath(pts) {
 		var n = pts.length, i, dx = [], dy = [], m = [], tangents = [], d = [];
@@ -241,23 +281,43 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 	}
 
 	function AIWPWidgetLoad() {
-		jQuery.post(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {action: "ajax_frontwidget_report", aiwp_number: <?php echo (int) $this->number; ?>}, function(response) {
+		var showWidgetError = function(code) {
+			jQuery("#" + totalsDomId + " .aiwp-front-sessions-val").removeClass("aiwp-val-loading").text("-");
+			var $errTarget = document.getElementById(chartDomId) ? jQuery("#" + chartDomId) : jQuery("#" + totalsDomId).removeClass("aiwp-front-widgettotals");
+			var suffix = (typeof code !== "undefined" && code !== "") ? " (" + String(code) + ")" : "";
+			$errTarget.addClass("aiwp-widget-error").text(<?php echo wp_json_encode( __( "This report is unavailable", 'analytics-insights' ) ); ?> + suffix);
+		};
+
+		jQuery.post(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {action: "ajax_frontwidget_report", aiwp_number: widgetNum}, function(response) {
 			if (!(!isNaN(parseFloat(response)) && isFinite(response)) && Array.isArray(response)) {
-				if (jQuery("#aiwp-widgetchart")[0]) {
-					window.aiwpFrontWidgetData = response[0];
-					aiwp_drawFrontWidgetChart(window.aiwpFrontWidgetData);
-				}
-				if (jQuery("#aiwp-widgettotals")[0]) {
+				if (document.getElementById(totalsDomId)) {
 					aiwp_drawFrontWidgetTotals(response[1]);
 				}
+				if (document.getElementById(chartDomId) && Array.isArray(response[0]) && response[0].length > 1) {
+					cachedChartRows = response[0];
+					whenFrontChartsReady(function() {
+						aiwp_drawFrontWidgetChart(cachedChartRows);
+					});
+					window.aiwpFrontWidgets = window.aiwpFrontWidgets || {};
+					window.aiwpFrontWidgets[widgetNum] = function() {
+						if (cachedChartRows && document.getElementById(chartDomId)) {
+							aiwp_drawFrontWidgetChart(cachedChartRows);
+						}
+					};
+				}
 			} else {
-				var $errTarget = jQuery("#aiwp-widgetchart")[0] ? jQuery("#aiwp-widgetchart") : jQuery("#aiwp-widgettotals");
-				$errTarget.addClass("aiwp-widget-error").text(<?php echo wp_json_encode( __( "This report is unavailable", 'analytics-insights' ) ); ?> + " (" + String(response) + ")");
+				showWidgetError(response);
 			}
+		}).fail(function() {
+			showWidgetError("");
 		});
 	}
 
 	function aiwp_drawFrontWidgetChart(response) {
+		var targetEl = document.getElementById(chartDomId);
+		if (!targetEl) {
+			return;
+		}
 		var mainColor = <?php echo $main_color_json; ?>;
 		var dynamicPointSize = (response.length <= 16) ? 4.5 : 3;
 		var data = google.visualization.arrayToDataTable(response);
@@ -287,17 +347,17 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 				textStyle: { color: "#64748b", fontSize: 10 }
 			}
 		};
-		var chart = new google.visualization.AreaChart(document.getElementById("aiwp-widgetchart"));
+		var chart = new google.visualization.AreaChart(targetEl);
 		<?php if ( $is_anonim ) : ?>
 		var formatter = new google.visualization.NumberFormat({ suffix: '%', fractionDigits: 2 });
 		formatter.format(data, 1);
 		<?php endif; ?>
 		google.visualization.events.addListener(chart, 'ready', function() {
-			aiwp_enhanceFrontAreaChart("aiwp-widgetchart", mainColor);
+			aiwp_enhanceFrontAreaChart(chartDomId, mainColor);
 		});
 		google.visualization.events.addListener(chart, 'select', function() {
 			chart.setSelection([]);
-			aiwp_enhanceFrontAreaChart("aiwp-widgetchart", mainColor);
+			aiwp_enhanceFrontAreaChart(chartDomId, mainColor);
 		});
 		chart.draw(data, options);
 	}
@@ -306,19 +366,9 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 		if (null == response) {
 			response = 0;
 		}
-		var $totals = jQuery("#aiwp-widgettotals").empty();
-		var $periodCard = jQuery('<div class="aiwp-card"></div>');
-		$periodCard.append(jQuery('<span class="aiwp-card-label"></span>').text(<?php echo wp_json_encode( rtrim( __( "Period:", 'analytics-insights' ), ':' ) ); ?>));
-		$periodCard.append(jQuery('<span class="aiwp-card-value"></span>').text(<?php echo wp_json_encode( $periodtext ); ?>));
-		$totals.append($periodCard);
-
-		<?php if ( ! $is_anonim ) : ?>
-		var $sessionsCard = jQuery('<div class="aiwp-card"></div>');
-		$sessionsCard.append(jQuery('<span class="aiwp-card-label"></span>').text(<?php echo wp_json_encode( rtrim( __( "Sessions:", 'analytics-insights' ), ':' ) ); ?>));
-		$sessionsCard.append(jQuery('<span class="aiwp-card-value"></span>').text(String(response)));
-		$totals.append($sessionsCard);
-		<?php endif; ?>
+		jQuery("#" + totalsDomId + " .aiwp-front-sessions-val").removeClass("aiwp-val-loading").text(String(response));
 	}
+})(<?php echo $widget_num; ?>);
 </script>
 <?php
 		if ( ! empty( $instance['give_credits'] ) && 1 == (int) $instance['give_credits'] ) :

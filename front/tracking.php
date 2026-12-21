@@ -21,6 +21,8 @@ if ( ! class_exists( 'AIWP_Tracking' ) ) {
 
 		public $tagmanager;
 
+		public $tagmanager_amp;
+
 		public function __construct() {
 			$this->aiwp = AIWP();
 			$this->init();
@@ -31,14 +33,11 @@ if ( ! class_exists( 'AIWP_Tracking' ) ) {
 		}
 
 		public static function aiwp_user_optout( $atts, $content = "" ) {
-			if ( ! isset( $atts['html_tag'] ) ) {
-				$atts['html_tag'] = 'a';
+			$atts = shortcode_atts( array( 'html_tag' => 'a' ), $atts, 'aiwp_useroptout' );
+			if ( 'button' === $atts['html_tag'] ) {
+				return '<button type="button" class="aiwp_useroptout" onclick="gaOptout(); return false;">' . esc_html( $content ) . '</button>';
 			}
-			if ( 'a' == $atts['html_tag'] ) {
-				return '<a href="#" class="aiwp_useroptout" onclick="gaOptout()">' . esc_html( $content ) . '</a>';
-			} else if ( 'button' == $atts['html_tag'] ) {
-				return '<button class="aiwp_useroptout" onclick="gaOptout()">' . esc_html( $content ) . '</button>';
-			}
+			return '<a href="#" class="aiwp_useroptout" onclick="gaOptout(); return false;">' . esc_html( $content ) . '</a>';
 		}
 
 		public function init() {

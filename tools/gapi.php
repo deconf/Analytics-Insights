@@ -138,6 +138,9 @@ if ( ! defined( 'ABSPATH' ) )
 					return false;
 				}
 				if ( isset( $token['access_token'] ) ) {
+					if ( ! isset( $token['created'] ) ) {
+						$token['created'] = time();
+					}
 					return $token;
 				} else {
 					return false;
@@ -150,9 +153,13 @@ if ( ! defined( 'ABSPATH' ) )
 			 */
 			public function refresh_token() {
 				$token = (array) $this->aiwp->config->options['token'];
-				$refresh_token = $token['refresh_token'];
+				$refresh_token = isset( $token['refresh_token'] ) ? $token['refresh_token'] : '';
+				if ( empty( $refresh_token ) ) {
+					return false;
+				}
 				$challenge = ( isset( $token['challenge'] ) && '' != $token['challenge'] ) ? $token['challenge'] : '';
-				if ( ! $token || ! isset( $token['expires_in'] ) || ( $token['created'] + ( $token['expires_in'] - 30 ) ) < time() ) {
+				$created = isset( $token['created'] ) ? (int) $token['created'] : 0;
+				if ( ! $token || ! isset( $token['expires_in'] ) || ( $created + ( (int) $token['expires_in'] - 30 ) ) < time() ) {
 					// @formatter:off
 					$post_data = array(
 						'client_id' => $this->client_id,
@@ -178,7 +185,7 @@ if ( ! defined( 'ABSPATH' ) )
 							if ( isset( $newtoken['error'] ) ) {
 								$timeout = $this->get_timeouts();
 								$error = new WP_Error();
-								if ( isset( $newtoken['error']['code'] )  && isset( $newtoken['error']['status'] ) ) {
+								if ( isset( $newtoken['error']['code'] ) && isset( $newtoken['error']['status'] ) ) {
 									$error->add( $newtoken['error']['code'], $newtoken['error']['message'], array( $newtoken['error']['status'], 'trying to refresh token' ) );
 								} else if ( isset( $newtoken['error'] ) && isset( $newtoken['error_description'] ) ) {
 									$error->add( $newtoken['error'], $newtoken['error_description'], 'trying to refresh token' );
@@ -186,9 +193,13 @@ if ( ! defined( 'ABSPATH' ) )
 									$error->add( $newtoken['error']['code'], $newtoken['error']['message'], 'trying to verify site' );
 								}
 								AIWP_Tools::set_error( $error, $timeout );
+								$oauth_err = is_string( $newtoken['error'] ) ? $newtoken['error'] : ( isset( $newtoken['error']['status'] ) ? $newtoken['error']['status'] : '' );
+								if ( 'invalid_grant' === $oauth_err ) {
+									$this->reset_token( false, false );
+								}
 								return false;
 							}
-							if ( ! empty( $newtoken ) && isset( $newtoken['access_token'] ) ) {
+							if ( is_array( $newtoken ) && isset( $newtoken['access_token'] ) ) {
 								if ( ! isset( $newtoken['created'] ) ) {
 									$newtoken['created'] = time();
 								}
@@ -199,16 +210,20 @@ if ( ! defined( 'ABSPATH' ) )
 									$newtoken['challenge'] = $challenge;
 								}
 								$this->aiwp->config->options['token'] = $newtoken;
+								if ( is_multisite() && ! empty( $this->aiwp->config->options['network_mode'] ) ) {
+									$this->aiwp->config->set_plugin_options( true );
+								} else {
+									$this->aiwp->config->set_plugin_options();
+								}
 							} else {
-								$this->aiwp->config->options['token'] = false;
+								$error = new WP_Error( 603, 'Invalid token refresh response' );
+								AIWP_Tools::set_error( $error, 60 );
+								return false;
 							}
 						} else {
-							$this->aiwp->config->options['token'] = false;
-						}
-						if ( is_multisite() && $this->aiwp->config->options['network_mode'] ) {
-							$this->aiwp->config->set_plugin_options( true );
-						} else {
-							$this->aiwp->config->set_plugin_options();
+							$error = new WP_Error( 603, 'Empty token refresh response' );
+							AIWP_Tools::set_error( $error, 60 );
+							return false;
 						}
 					}
 				}
@@ -226,12 +241,15 @@ if ( ! defined( 'ABSPATH' ) )
 			 *            $all
 			 */
 			public function reset_token( $all = false, $valid_token = true ) {
+				if ( is_multisite() && ! empty( $this->aiwp->config->options['network_mode'] ) && $valid_token && ! current_user_can( 'manage_network_options' ) ) {
+					return;
+				}
 				if ( $all ) {
 					$this->aiwp->config->options['ga4_webstreams_list'] = array();
 					$this->aiwp->config->options['webstream_jail'] = '';
 				}
 				$this->aiwp->config->options['token'] = false;
-				if ( is_multisite() && $this->aiwp->config->options['network_mode'] ) {
+				if ( is_multisite() && ! empty( $this->aiwp->config->options['network_mode'] ) ) {
 					$this->aiwp->config->set_plugin_options( true );
 				} else {
 					$this->aiwp->config->set_plugin_options();
@@ -269,37 +287,13 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( false === $errors || ! isset( $errors[0] ) ) {
 					return false;
 				}
-				// Reset the token since these are unrecoverable errors and need user intervention
-				// We can also add 'INVALID_ARGUMENT'
-				if ( isset( $errors[2][0] ) && ( 'INVALID_ARGUMENTS' == $errors[2][0] || 'UNAUTHENTICATED' == $errors[2][0] || 'PERMISSION_DENIED' == $errors[2][0] ) ) {
-					$this->reset_token( false, false );
+				if ( isset( $errors[2][0] ) && ( 'INVALID_ARGUMENTS' == $errors[2][0] || 'UNAUTHENTICATED' == $errors[2][0] || 'PERMISSION_DENIED' == $errors[2][0] || 'RESOURCE_EXHAUSTED' == $errors[2][0] ) ) {
 					return $errors[0];
 				}
-				// Reset the token since these are unrecoverable errors and need user intervention
-				// We can also add 'invalid_grant'
-				if ( isset( $errors[0] ) && ( 'invalid_grant' == $errors[0] || 'invalid_token' == $errors[0] ) ) {
-					$this->reset_token( false, false );
+				if ( isset( $errors[0] ) && ( 'invalid_grant' == $errors[0] || 'invalid_token' == $errors[0] || 401 == $errors[0] || 403 == $errors[0] || 429 == $errors[0] || 500 == $errors[0] || 503 == $errors[0] ) ) {
 					return $errors[0];
 				}
-				if ( 401 == $errors[0] || 403 == $errors[0] ) {
-					return $errors[0];
-				}
-				// Back-off processing until the error timeouts, usually at midnight
-				if ( isset( $errors[1][0]['reason'] ) && ( 'dailyLimitExceeded' == $errors[1][0]['reason'] || 'userRateLimitExceeded' == $errors[1][0]['reason'] || 'rateLimitExceeded' == $errors[1][0]['reason'] || 'quotaExceeded' == $errors[1][0]['reason'] ) ) {
-					return $errors[0];
-				}
-				// Back-off system for subsequent requests - an Auth error generated after a Service request
-				if ( isset( $errors[1][0]['reason'] ) && ( 'authError' == $errors[1][0]['reason'] ) ) {
-					if ( $this->aiwp->config->options['api_backoff'] <= 5 ) {
-						usleep( $this->aiwp->config->options['api_backoff'] * 1000000 + rand( 100000, 1000000 ) );
-						$this->aiwp->config->options['api_backoff'] = $this->aiwp->config->options['api_backoff'] + 1;
-						$this->aiwp->config->set_plugin_options();
-						return false;
-					} else {
-						return $errors[0];
-					}
-				}
-				if ( 500 == $errors[0] || 503 == $errors[0] ) {
+				if ( isset( $errors[1][0]['reason'] ) && ( 'dailyLimitExceeded' == $errors[1][0]['reason'] || 'userRateLimitExceeded' == $errors[1][0]['reason'] || 'rateLimitExceeded' == $errors[1][0]['reason'] || 'quotaExceeded' == $errors[1][0]['reason'] || 'authError' == $errors[1][0]['reason'] ) ) {
 					return $errors[0];
 				}
 				return false;
@@ -313,7 +307,7 @@ if ( ! defined( 'ABSPATH' ) )
 			 * @return number
 			 */
 			public function get_timeouts( $interval = '' ) {
-				$local_time = time() + $this->timeshift;
+				$local_time = time() + (int) $this->timeshift;
 				if ( 'daily' == $interval ) {
 					$nextday = explode( '-', date( 'n-j-Y', strtotime( ' +1 day', $local_time ) ) );
 					$midnight = mktime( 0, 0, 0, $nextday[0], $nextday[1], $nextday[2] );
@@ -327,7 +321,7 @@ if ( ! defined( 'ABSPATH' ) )
 					$newhour = mktime( $nexthour[0], 0, 0, $nexthour[1], $nexthour[2], $nexthour[3] );
 					return $newhour - $local_time;
 				} else {
-					return 0;
+					return 300;
 				}
 			}
 
@@ -442,13 +436,22 @@ if ( ! defined( 'ABSPATH' ) )
 															AIWP_Tools::set_error( $error, $timeout );
 															return $error->get_error_code();
 														}
-														if ( isset( $datastreamsData['dataStreams'] ) ) {
+														if ( isset( $datastreamsData['dataStreams'] ) && is_array( $datastreamsData['dataStreams'] ) ) {
 															foreach ( $datastreamsData['dataStreams'] as $datastream ) {
-																if ( 'WEB_DATA_STREAM' == $datastream['type'] ) {
-																	$timetz = new DateTimeZone( $property['timeZone'] );
+																if ( isset( $datastream['type'], $datastream['name'], $datastream['webStreamData'] ) && 'WEB_DATA_STREAM' == $datastream['type'] && preg_match( '/^properties\/[0-9]+\/dataStreams\/[0-9]+$/', (string) $datastream['name'] ) ) {
+																	$tz_name = ! empty( $property['timeZone'] ) ? sanitize_text_field( (string) $property['timeZone'] ) : 'UTC';
+																	try {
+																		$timetz = new DateTimeZone( $tz_name );
+																	} catch ( Exception $e ) {
+																		$tz_name = 'UTC';
+																		$timetz = new DateTimeZone( 'UTC' );
+																	}
 																	$localtime = new DateTime( 'now', $timetz );
 																	$timeshift = strtotime( $localtime->format( 'Y-m-d H:i:s' ) ) - time();
-																	$ga4_webstreams_list[] = array( $datastream['displayName'], $datastream['name'], $datastream['webStreamData']['defaultUri'], $datastream['webStreamData']['measurementId'], $timeshift, $property['timeZone'] );
+																	$ds_display = isset( $datastream['displayName'] ) ? sanitize_text_field( (string) $datastream['displayName'] ) : '';
+																	$ds_uri = isset( $datastream['webStreamData']['defaultUri'] ) ? esc_url_raw( (string) $datastream['webStreamData']['defaultUri'] ) : '';
+																	$ds_mid = isset( $datastream['webStreamData']['measurementId'] ) ? preg_replace( '/[^A-Za-z0-9\-_]/', '', (string) $datastream['webStreamData']['measurementId'] ) : '';
+																	$ga4_webstreams_list[] = array( $ds_display, $datastream['name'], $ds_uri, $ds_mid, $timeshift, $tz_name );
 																}
 															}
 															$datastreamsPageToken = isset( $datastreamsData['nextPageToken'] ) ? $datastreamsData['nextPageToken'] : null;
@@ -656,8 +659,10 @@ if ( ! defined( 'ABSPATH' ) )
 				} else {
 					$data = $transient;
 				}
-				$this->aiwp->config->options['api_backoff'] = 0;
-				$this->aiwp->config->set_plugin_options();
+				if ( ! empty( $this->aiwp->config->options['api_backoff'] ) ) {
+					$this->aiwp->config->options['api_backoff'] = 0;
+					$this->aiwp->config->set_plugin_options();
+				}
 				return $data;
 			}
 
@@ -737,7 +742,8 @@ if ( ! defined( 'ABSPATH' ) )
 					}
 				} else if ( '365daysAgo' == $from || '1095daysAgo' == $from ) {
 					$yesterday = date( "Y-m-d", strtotime( "now" ) );
-					$offset = str_replace( 'daysAgo', '', $from );
+					$offset = absint( str_replace( 'daysAgo', '', (string) $from ) );
+					$offset = $offset ? $offset : 365;
 					$xdaysago = date( "Y-m-d", strtotime( "-" . $offset . " day" ) );
 					$period = new DatePeriod( new DateTime( $xdaysago ), new DateInterval( 'P1M' ), new DateTime( $yesterday ) );
 					foreach ( $period as $key => $value ) {
@@ -759,7 +765,8 @@ if ( ! defined( 'ABSPATH' ) )
 					}
 				} else {
 					$yesterday = date( "Y-m-d", strtotime( "now" ) );
-					$offset = str_replace( 'daysAgo', '', $from );
+					$offset = absint( str_replace( 'daysAgo', '', (string) $from ) );
+					$offset = $offset ? $offset : 30;
 					$xdaysago = date( "Y-m-d", strtotime( "-" . $offset . " day" ) );
 					$period = new DatePeriod( new DateTime( $xdaysago ), new DateInterval( 'P1D' ), new DateTime( $yesterday ) );
 					foreach ( $period as $key => $value ) {
@@ -797,7 +804,7 @@ if ( ! defined( 'ABSPATH' ) )
 			 */
 			private function get_bottomstats_ga4( $projectId, $from, $to, $filter = '' ) {
 				if ( $filter ) {
-					$filters[] = array( 'ga:pagePath', 'EXACT', $filter, false );
+					$filters = array( array( 'ga:pagePath', 'EXACT', $filter, false ) );
 					// @formatter:off
 					$metrics = array(
 						'ga:sessions',
@@ -831,7 +838,9 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				$aiwp_data = array();
+				if ( empty( $data['values'] ) || ! isset( $data['values'][0] ) || ! is_array( $data['values'][0] ) ) {
+					return 621;
+				}
 				$aiwp_data = $data['values'][0];
 				// i18n support
 				$aiwp_data[0] = isset( $aiwp_data[0] ) ? number_format_i18n( $aiwp_data[0] ) : 0;
@@ -841,14 +850,13 @@ if ( ! defined( 'ABSPATH' ) )
 				$aiwp_data[4] = isset( $aiwp_data[4] ) ? AIWP_Tools::secondstohms( $aiwp_data[4] ) : '00:00:00';
 				$aiwp_data[5] = isset( $aiwp_data[5] ) ? number_format_i18n( $aiwp_data[5], 2 ) : 0;
 				$aiwp_data[6] = isset( $aiwp_data[6] ) ? number_format_i18n( $aiwp_data[6] ) : 0;
-				;
 				$aiwp_data[7] = isset( $aiwp_data[7] ) ? AIWP_Tools::secondstohms( $aiwp_data[7] ) : '00:00:00';
 				// Get Organic Searches
 				$metrics = 'ga:sessions';
-				$dimensions = 'ga:' . 'channelGrouping';
+				$dimensions = 'ga:channelGrouping';
 				$sortby = '-' . $metrics;
 				if ( $filter ) {
-					$filters[] = array( 'ga:pagePath', 'EXACT', $filter, false );
+					$filters = array( array( 'ga:pagePath', 'EXACT', $filter, false ) );
 				} else {
 					$filters = false;
 				}
@@ -895,18 +903,14 @@ if ( ! defined( 'ABSPATH' ) )
 				}
 				$sortby = '-' . $metrics;
 
+				$filters = array();
 				if ( $filter ) {
 					$filters[] = array( 'ga:pagePath', 'EXACT', $filter, false );
-					if ( $local_filter ) {
-						$filters[] = array( 'ga:pagePath', 'EXACT', $filter, false );
-						$filters[1] = $local_filter;
-					}
-				} else {
-					if ( $local_filter ) {
-						$filters[] = $local_filter;
-					}
 				}
-				if ( '' === $filter && '' === $local_filter ) {
+				if ( $local_filter ) {
+					$filters[] = $local_filter;
+				}
+				if ( empty( $filters ) ) {
 					$filters = false;
 				}
 				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
@@ -916,7 +920,7 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
 					return 621;
 				}
-				$aiwp_data = array( array( $title, __( ucfirst( $metric ), 'analytics-insights' ) ) );
+				$aiwp_data = array( array( esc_html( $title ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
 					if ( isset( $row[2] ) ) {
 						$aiwp_data[] = array( esc_html( $row[0] ) . ', ' . esc_html( $row[1] ), (int) $row[2] );
@@ -957,7 +961,7 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
 					return 621;
 				}
-				$aiwp_data = array( array( __( "Pages", 'analytics-insights' ), __( ucfirst( $metric ), 'analytics-insights' ) ) );
+				$aiwp_data = array( array( esc_html( __( "Pages", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
 					$aiwp_data[] = array( esc_html( $row[0] ), (int) $row[1] );
 				}
@@ -1042,7 +1046,7 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
 					return 621;
 				}
-				$aiwp_data = array( array( __( "Referrers", 'analytics-insights' ), __( ucfirst( $metric ), 'analytics-insights' ) ) );
+				$aiwp_data = array( array( esc_html( __( "Referrers", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
 					$aiwp_data[] = array( esc_html( $row[0] ), (int) $row[1] );
 				}
@@ -1080,7 +1084,7 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
 					return 621;
 				}
-				$aiwp_data = array( array( __( "Search Engines", 'analytics-insights' ), __( ucfirst( $metric ), 'analytics-insights' ) ) );
+				$aiwp_data = array( array( esc_html( __( "Search Engines", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
 					$aiwp_data[] = array( esc_html( $row[0] ), (int) $row[1] );
 				}
@@ -1170,7 +1174,7 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
 					return 621;
 				}
-				$aiwp_data = array( array( __( "404 Errors", 'analytics-insights' ), __( ucfirst( $metric ), 'analytics-insights' ) ) );
+				$aiwp_data = array( array( esc_html( __( "404 Errors", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
 					$path = esc_html( $row[0] );
 					$source = esc_html( $row[1] );
@@ -1208,7 +1212,8 @@ if ( ! defined( 'ABSPATH' ) )
 					foreach ( $data['values'] as $row ) {
 						$max_array[] = $row[2];
 					}
-					$max = max( $max_array ) ? max( $max_array ) : 1;
+					$max_val = ! empty( $max_array ) ? max( $max_array ) : 0;
+					$max = ( $max_val > 0 ) ? $max_val : 1;
 				}
 				foreach ( $data['values'] as $row ) {
 					$aiwp_data[] = array( date_i18n( __( 'l, F j, Y', 'analytics-insights' ), strtotime( $row[0] ) ), ( $anonim ? round( $row[2] * 100 / $max, 2 ) : (int) $row[2] ) );

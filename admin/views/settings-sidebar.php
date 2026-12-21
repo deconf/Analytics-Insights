@@ -84,14 +84,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h3 class="aiwp-side-card-header"><?php esc_html_e( 'Stay Updated', 'analytics-insights' ); ?></h3>
 			<div class="aiwp-side-card-body">
 				<div class="aiwp-social-stack">
-					<div class="aiwp-desc">
-						<script src="https://apis.google.com/js/platform.js" async defer></script>
-						<div class="g-ytsubscribe" data-channelid="UC1OwHlBYIYqVJQDNVqXFA8g" data-layout="default" data-count="default"></div>
-					</div>
-					<div class="aiwp-desc">
-						<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
-						<a class="twitter-follow-button" href="https://twitter.com/deconfcom" data-show-screen-name="true" data-size="large" target="_blank" rel="noopener noreferrer">Follow @deconfcom</a>
-					</div>
+					<a class="aiwp-social-btn is-youtube" href="<?php echo esc_url( 'https://www.youtube.com/channel/UC1OwHlBYIYqVJQDNVqXFA8g?sub_confirmation=1' ); ?>" target="_blank" rel="noopener noreferrer">
+						<span class="dashicons dashicons-video-alt3" aria-hidden="true"></span>
+						<span><?php esc_html_e( 'Subscribe on YouTube', 'analytics-insights' ); ?></span>
+					</a>
+					<a class="aiwp-social-btn is-x" href="<?php echo esc_url( 'https://x.com/deconfcom' ); ?>" target="_blank" rel="noopener noreferrer">
+						<span><?php esc_html_e( 'Follow @deconfcom', 'analytics-insights' ); ?></span>
+					</a>
 				</div>
 			</div>
 		</div>

@@ -77,10 +77,159 @@
 	height: 240px;
 }
 
-[id^=aiwp-progressbar-] {
+[id^=aiwp-geochart-] {
+	display: block;
 	width: 100%;
-	height: 2px;
-	margin: 2px 0 6px 0;
+	margin: 6px 0 10px 0;
+}
+
+/* Skeleton Loading States & Smooth Report Transitions */
+[id^=aiwp-reports-] {
+	transition: opacity 0.16s ease;
+}
+
+[id^=aiwp-reports-].aiwp-is-loading {
+	opacity: 0.52;
+	pointer-events: none;
+}
+
+[id^=aiwp-404tablechart-] {
+	margin-top: 6px;
+}
+
+[id^=aiwp-orgchart-] {
+	overflow-x: auto;
+}
+
+[id^=aiwp-areachart-]:empty {
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background-color: #f8fafc;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20400%20180%22%20preserveAspectRatio=%22none%22%3E%20%3Cline%20x1=%220%22%20y1=%2236%22%20x2=%22400%22%20y2=%2236%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cline%20x1=%220%22%20y1=%2284%22%20x2=%22400%22%20y2=%2284%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cline%20x1=%220%22%20y1=%22132%22%20x2=%22400%22%20y2=%22132%22%20stroke=%22%23eef2f6%22%20stroke-width=%221%22/%3E%20%3Cpath%20d=%22M0,138%20C48,102%2082,126%20132,114%20C178,103%20206,46%20248,48%20C290,50%20322,106%20362,88%20C380,80%20392,66%20400,58%20L400,180%20L0,180%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Cpath%20d=%22M0,138%20C48,102%2082,126%20132,114%20C178,103%20206,46%20248,48%20C290,50%20322,106%20362,88%20C380,80%20392,66%20400,58%22%20fill=%22none%22%20stroke=%22%23cbd5e1%22%20stroke-width=%222%22%20stroke-opacity=%220.7%22/%3E%20%3C/svg%3E');
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-orgchart-]:empty {
+	min-height: 145px;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background-color: #f8fafc;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20440%20135%22%3E%20%3Crect%20x=%22172%22%20y=%2214%22%20width=%2296%22%20height=%2236%22%20rx=%226%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.75%22/%3E%20%3Cpath%20d=%22M220,50%20L220,68%20M58,68%20L382,68%20M58,68%20L58,82%20M166,68%20L166,82%20M274,68%20L274,82%20M382,68%20L382,82%22%20stroke=%22%23cbd5e1%22%20stroke-width=%221.5%22%20fill=%22none%22/%3E%20%3Crect%20x=%2214%22%20y=%2282%22%20width=%2288%22%20height=%2236%22%20rx=%226%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Crect%20x=%22122%22%20y=%2282%22%20width=%2288%22%20height=%2236%22%20rx=%226%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Crect%20x=%22230%22%20y=%2282%22%20width=%2288%22%20height=%2236%22%20rx=%226%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Crect%20x=%22338%22%20y=%2282%22%20width=%2288%22%20height=%2236%22%20rx=%226%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3C/svg%3E');
+	background-size: 100% 135px;
+	background-position: center;
+	background-repeat: no-repeat;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-piechart-].halfsize:empty {
+	background-color: #f8fafc;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20220%20190%22%3E%20%3Crect%20x=%2214%22%20y=%2214%22%20width=%2276%22%20height=%2210%22%20rx=%225%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.85%22/%3E%20%3Ccircle%20cx=%22110%22%20cy=%22106%22%20r=%2248%22%20fill=%22none%22%20stroke=%22%23e2e8f0%22%20stroke-width=%2220%22%20stroke-opacity=%220.75%22/%3E%20%3C/svg%3E');
+	background-size: 100% 100%;
+	background-position: center;
+	background-repeat: no-repeat;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-geochart-]:empty {
+	min-height: 240px;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background-color: #f8fafc;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20460%20250%22%3E%20%3Cpath%20d=%22M58,56%20L114,46%20L146,66%20L132,102%20L106,118%20L126,136%20L152,158%20L138,204%20L118,214%20L108,176%20L92,134%20L68,104%20L46,78%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.7%22/%3E%20%3Cpath%20d=%22M162,38%20L192,34%20L198,54%20L174,60%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.55%22/%3E%20%3Cpath%20d=%22M212,56%20L264,46%20L346,50%20L396,68%20L406,98%20L374,124%20L338,132%20L308,118%20L282,126%20L278,178%20L252,194%20L232,162%20L222,122%20L208,92%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.7%22/%3E%20%3Cpath%20d=%22M356,164%20L396,160%20L408,186%20L384,202%20L354,188%20Z%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.6%22/%3E%20%3Crect%20x=%2218%22%20y=%22224%22%20width=%2276%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22%20fill-opacity=%220.85%22/%3E%20%3C/svg%3E');
+	background-size: contain;
+	background-position: center;
+	background-repeat: no-repeat;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-control-]:empty {
+	width: 184px;
+	max-width: 100%;
+	height: 32px;
+	margin-bottom: 8px;
+	border: 1px solid #e2e8f0;
+	border-radius: 6px;
+	background-color: #f8fafc;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-tablechart-]:empty {
+	min-height: 246px;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background-color: #ffffff;
+	background-image: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20460%20246%22%20preserveAspectRatio=%22none%22%3E%20%3Crect%20x=%220%22%20y=%220%22%20width=%22460%22%20height=%2235%22%20fill=%22%23f8fafc%22/%3E%20%3Cline%20x1=%220%22%20y1=%2235%22%20x2=%22460%22%20y2=%2235%22%20stroke=%22%23e2e8f0%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%2213%22%20width=%2278%22%20height=%229%22%20rx=%224%22%20fill=%22%23cbd5e1%22%20fill-opacity=%220.7%22/%3E%20%3Crect%20x=%22388%22%20y=%2213%22%20width=%2256%22%20height=%229%22%20rx=%224%22%20fill=%22%23cbd5e1%22%20fill-opacity=%220.7%22/%3E%20%3Cline%20x1=%220%22%20y1=%2270%22%20x2=%22460%22%20y2=%2270%22%20stroke=%22%23f1f5f9%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%2248%22%20width=%22136%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22402%22%20y=%2248%22%20width=%2242%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Cline%20x1=%220%22%20y1=%22105%22%20x2=%22460%22%20y2=%22105%22%20stroke=%22%23f1f5f9%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%2283%22%20width=%22108%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22408%22%20y=%2283%22%20width=%2236%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Cline%20x1=%220%22%20y1=%22140%22%20x2=%22460%22%20y2=%22140%22%20stroke=%22%23f1f5f9%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%22118%22%20width=%22154%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22404%22%20y=%22118%22%20width=%2240%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Cline%20x1=%220%22%20y1=%22175%22%20x2=%22460%22%20y2=%22175%22%20stroke=%22%23f1f5f9%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%22153%22%20width=%2294%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22412%22%20y=%22153%22%20width=%2232%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Cline%20x1=%220%22%20y1=%22210%22%20x2=%22460%22%20y2=%22210%22%20stroke=%22%23f1f5f9%22%20stroke-width=%221%22/%3E%20%3Crect%20x=%2214%22%20y=%22188%22%20width=%22124%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22406%22%20y=%22188%22%20width=%2238%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%2214%22%20y=%22223%22%20width=%2288%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3Crect%20x=%22414%22%20y=%22223%22%20width=%2230%22%20height=%228%22%20rx=%224%22%20fill=%22%23e2e8f0%22/%3E%20%3C/svg%3E');
+	background-size: 100% 246px;
+	background-position: top left;
+	background-repeat: no-repeat;
+	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
+}
+
+[id^=aiwp-areachart-]:empty::after,
+[id^=aiwp-orgchart-]:empty::after,
+[id^=aiwp-piechart-].halfsize:empty::after,
+[id^=aiwp-geochart-]:empty::after,
+[id^=aiwp-control-]:empty::after,
+[id^=aiwp-tablechart-]:empty::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.65) 50%, rgba(255, 255, 255, 0) 100%);
+	transform: translateX(-100%);
+	animation: aiwp-skeleton-sweep 1.5s ease-in-out infinite;
+	pointer-events: none;
+}
+
+[id^=aiwp-bottomstats-] .inside .small-box p.aiwp-skeleton-val {
+	color: transparent !important;
+	position: relative;
+	user-select: none;
+}
+
+[id^=aiwp-bottomstats-] .inside .small-box p.aiwp-skeleton-val::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 56%;
+	max-width: 64px;
+	height: 13px;
+	transform: translate(-50%, -50%);
+	border-radius: 4px;
+	background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+	background-size: 200% 100%;
+	animation: aiwp-skeleton-pill 1.4s ease-in-out infinite;
+}
+
+@keyframes aiwp-skeleton-sweep {
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes aiwp-skeleton-pill {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
 }
 
 [id^=aiwp-bottomstats-] {
@@ -222,6 +371,7 @@
 	border-radius: 8px !important;
 	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 	padding: 6px 10px !important;
+}
 
 .aiwp .ui-dialog-titlebar {
 	font-size: 1.1em;
