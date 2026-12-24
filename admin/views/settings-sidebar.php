@@ -85,7 +85,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="aiwp-side-card-body">
 				<div class="aiwp-social-stack">
 					<a class="aiwp-social-btn is-youtube" href="<?php echo esc_url( 'https://www.youtube.com/channel/UC1OwHlBYIYqVJQDNVqXFA8g?sub_confirmation=1' ); ?>" target="_blank" rel="noopener noreferrer">
-						<span class="dashicons dashicons-video-alt3" aria-hidden="true"></span>
+						<?php if ( wp_style_is( 'dashicons', 'registered' ) ) : ?>
+							<span class="dashicons dashicons-video-alt3" aria-hidden="true"></span>
+						<?php endif; ?>
 						<span><?php esc_html_e( 'Subscribe on YouTube', 'analytics-insights' ); ?></span>
 					</a>
 					<a class="aiwp-social-btn is-x" href="<?php echo esc_url( 'https://x.com/deconfcom' ); ?>" target="_blank" rel="noopener noreferrer">

@@ -80,6 +80,25 @@
 	background-color: #e2e8f0;
 }
 
+[id^=aiwp-sel-metric-] .aiwp-swmetric-txt {
+	cursor: pointer;
+	border-radius: 4px;
+	font-size: 11px !important;
+	font-weight: 700;
+	min-width: 24px;
+	height: 24px;
+	line-height: 24px;
+	padding: 0 4px !important;
+	text-align: center;
+	color: #444;
+	display: inline-block;
+	box-sizing: border-box;
+}
+
+[id^=aiwp-sel-metric-] .aiwp-swmetric-txt:hover {
+	background-color: #e2e8f0;
+}
+
 /* Skeleton Loading States & Smooth Report Transitions */
 #aiwp-window-1:empty {
 	min-height: 446px;

@@ -14,8 +14,8 @@ class AIWP_Uninstall {
 
 	public static function uninstall() {
 		global $wpdb;
-		$cache_prefix = $wpdb->esc_like( '_aiwp_cache_' ) . '%';
-		$site_cache_prefix = $wpdb->esc_like( '_site_aiwp_cache_' ) . '%';
+		$cache_prefix = AIWP_Tools::esc_like( '_aiwp_cache_' ) . '%';
+		$site_cache_prefix = AIWP_Tools::esc_like( '_site_aiwp_cache_' ) . '%';
 		if ( is_multisite() ) { // Cleanup Network install
 			foreach ( AIWP_Tools::get_sites( array( 'number' => apply_filters( 'aiwp_sites_limit', 100 ) ) ) as $blog ) {
 				switch_to_blog( $blog['blog_id'] );

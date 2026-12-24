@@ -9,6 +9,66 @@
 // Exit if accessed directly
 if ( ! defined( 'ABSPATH' ) )
 	exit();
+
+if ( ! defined( 'JSON_PRETTY_PRINT' ) ) {
+	define( 'JSON_PRETTY_PRINT', 128 );
+}
+
+if ( ! defined( 'OPENSSL_RAW_DATA' ) ) {
+	define( 'OPENSSL_RAW_DATA', 1 );
+}
+
+if ( ! function_exists( 'wp_unslash' ) ) {
+	function wp_unslash( $value ) {
+		return stripslashes_deep( $value );
+	}
+}
+
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	function wp_json_encode( $data, $options = 0, $depth = 512 ) {
+		if ( version_compare( PHP_VERSION, '5.5.0', '>=' ) ) {
+			return json_encode( $data, $options, $depth );
+		}
+		if ( version_compare( PHP_VERSION, '5.3.0', '>=' ) ) {
+			return json_encode( $data, $options );
+		}
+		return json_encode( $data );
+	}
+}
+
+if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+	function sanitize_textarea_field( $str ) {
+		if ( is_object( $str ) || is_array( $str ) ) {
+			return '';
+		}
+		$str = (string) $str;
+		$filtered = wp_check_invalid_utf8( $str );
+		if ( strpos( $filtered, '<' ) !== false ) {
+			$filtered = wp_pre_kses_less_than( $filtered );
+			$filtered = wp_strip_all_tags( $filtered, false );
+		}
+		$filtered = preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', $filtered );
+		return trim( $filtered );
+	}
+}
+
+if ( ! function_exists( 'hash_equals' ) ) {
+	function hash_equals( $known_string, $user_string ) {
+		if ( ! is_string( $known_string ) || ! is_string( $user_string ) ) {
+			return false;
+		}
+		$len = strlen( $known_string );
+		if ( $len !== strlen( $user_string ) ) {
+			return false;
+		}
+		$status = 0;
+		for ( $i = 0; $i < $len; $i++ ) {
+			$status |= ord( $known_string[ $i ] ) ^ ord( $user_string[ $i ] );
+		}
+		return 0 === $status;
+	}
+}
+
 if ( ! class_exists( 'AIWP_Tools' ) ) {
 
 	class AIWP_Tools {
@@ -43,8 +103,28 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			}
 		}
 
+		public static function parse_url_component( $url, $component = -1 ) {
+			global $wp_version;
+			$url = (string) $url;
+			if ( function_exists( 'wp_parse_url' ) && version_compare( $wp_version, '4.7.0', '>=' ) ) {
+				return wp_parse_url( $url, $component );
+			}
+			if ( 0 === strpos( $url, '//' ) ) {
+				$url = 'http:' . $url;
+			}
+			return @parse_url( $url, $component );
+		}
+
+		public static function esc_like( $text ) {
+			global $wpdb;
+			if ( method_exists( $wpdb, 'esc_like' ) ) {
+				return $wpdb->esc_like( $text );
+			}
+			return like_escape( $text );
+		}
+
 		public static function get_root_domain() {
-			$host = wp_parse_url( site_url(), PHP_URL_HOST );
+			$host = self::parse_url_component( site_url(), PHP_URL_HOST );
 			if ( ! $host ) {
 				$url = site_url();
 				$root = explode( '/', $url );
@@ -88,8 +168,8 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			if ( ! $permalink ) {
 				return false;
 			}
-			$parsed_path = wp_parse_url( $permalink, PHP_URL_PATH );
-			$parsed_query = wp_parse_url( $permalink, PHP_URL_QUERY );
+			$parsed_path = self::parse_url_component( $permalink, PHP_URL_PATH );
+			$parsed_query = self::parse_url_component( $permalink, PHP_URL_QUERY );
 			$uri = $parsed_path ? $parsed_path : '/';
 			if ( $parsed_query && ! get_option( 'permalink_structure' ) ) {
 				$uri .= '?' . $parsed_query;
@@ -108,10 +188,10 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 				}
 			}
 			$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
-			$path = wp_parse_url( $raw_uri, PHP_URL_PATH );
+			$path = self::parse_url_component( $raw_uri, PHP_URL_PATH );
 			$uri = $path ? $path : '/';
 			if ( ! get_option( 'permalink_structure' ) ) {
-				$raw_query = wp_parse_url( $raw_uri, PHP_URL_QUERY );
+				$raw_query = self::parse_url_component( $raw_uri, PHP_URL_QUERY );
 				if ( $raw_query ) {
 					$qvars = array();
 					parse_str( $raw_query, $qvars );
@@ -206,11 +286,14 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 * @param number $expiration
 		 */
 		public static function set_cache( $name, $value, $expiration = 0 ) {
-			update_option( '_aiwp_cache_' . $name, $value, 'no' );
-			if ( $expiration ) {
-				update_option( '_aiwp_cache_timeout_' . $name, time() + (int) $expiration, 'no' );
-			} else {
-				update_option( '_aiwp_cache_timeout_' . $name, time() + 7 * 24 * 3600, 'no' );
+			$opt_name = '_aiwp_cache_' . $name;
+			if ( ! add_option( $opt_name, $value, '', 'no' ) ) {
+				update_option( $opt_name, $value, 'no' );
+			}
+			$timeout_val = $expiration ? time() + (int) $expiration : time() + 7 * 24 * 3600;
+			$timeout_name = '_aiwp_cache_timeout_' . $name;
+			if ( ! add_option( $timeout_name, $timeout_val, '', 'no' ) ) {
+				update_option( $timeout_name, $timeout_val, 'no' );
 			}
 		}
 
@@ -251,72 +334,63 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 */
 		public static function clear_cache() {
 			global $wpdb;
-			$cache_prefix = $wpdb->esc_like( '_aiwp_cache_' ) . '%';
-			$site_cache_prefix = $wpdb->esc_like( '_site_aiwp_cache_' ) . '%';
+			$cache_prefix = self::esc_like( '_aiwp_cache_' ) . '%';
+			$site_cache_prefix = self::esc_like( '_site_aiwp_cache_' ) . '%';
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix ) );
 		}
 
 		public static function delete_expired_cache() {
-			global $wpdb, $wp_version;
-			if ( wp_using_ext_object_cache() ) {
+			global $wpdb;
+			if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
 				return;
 			}
-			if ( version_compare( $wp_version, '4.0.0', '>=' ) ) {
-				$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
+			$cache_like = self::esc_like( '_aiwp_cache_' ) . '%';
+			$timeout_like = self::esc_like( '_aiwp_cache_timeout_' ) . '%';
+			$site_cache_like = self::esc_like( '_site_aiwp_cache_' ) . '%';
+			$site_timeout_like = self::esc_like( '_site_aiwp_cache_timeout_' ) . '%';
+
+			$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
 				WHERE a.option_name LIKE %s
 				AND a.option_name NOT LIKE %s
 				AND b.option_name = CONCAT( '_aiwp_cache_timeout_', SUBSTRING( a.option_name, 13 ) )
-				AND b.option_value < %d", $wpdb->esc_like( '_aiwp_cache_' ) . '%', $wpdb->esc_like( '_aiwp_cache_timeout_' ) . '%', time() ) );
-				if ( ! is_multisite() ) {
-					// Single site stores site transients in the options table.
-					$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
-					WHERE a.option_name LIKE %s
-					AND a.option_name NOT LIKE %s
-					AND b.option_name = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.option_name, 18 ) )
-					AND b.option_value < %d", $wpdb->esc_like( '_site_aiwp_cache_' ) . '%', $wpdb->esc_like( '_site_aiwp_cache_timeout_' ) . '%', time() ) );
-				} elseif ( is_multisite() && is_main_site() && is_main_network() ) {
-					// Multisite stores site transients in the sitemeta table.
-					$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->sitemeta} a, {$wpdb->sitemeta} b
-					WHERE a.meta_key LIKE %s
-					AND a.meta_key NOT LIKE %s
-					AND b.meta_key = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.meta_key, 18 ) )
-					AND b.meta_value < %d", $wpdb->esc_like( '_site_aiwp_cache_' ) . '%', $wpdb->esc_like( '_site_aiwp_cache_timeout_' ) . '%', time() ) );
-				}
-			} else {
+				AND b.option_value < %d", $cache_like, $timeout_like, time() ) );
+			if ( ! is_multisite() ) {
+				// Single site stores site transients in the options table.
 				$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
-				WHERE a.option_name LIKE %s
-				AND a.option_name NOT LIKE %s
-				AND b.option_name = CONCAT( '_aiwp_cache_timeout_', SUBSTRING( a.option_name, 13 ) )
-				AND b.option_value < %d", like_escape( '_aiwp_cache_' ) . '%', like_escape( '_aiwp_cache_timeout_' ) . '%', time() ) );
-				if ( ! is_multisite() ) {
-					// Single site stores site transients in the options table.
-					$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
 					WHERE a.option_name LIKE %s
 					AND a.option_name NOT LIKE %s
 					AND b.option_name = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.option_name, 18 ) )
-					AND b.option_value < %d", like_escape( '_site_aiwp_cache_' ) . '%', like_escape( '_site_aiwp_cache_timeout_' ) . '%', time() ) );
-				} elseif ( is_multisite() && is_main_site() && is_main_network() ) {
-					// Multisite stores site transients in the sitemeta table.
-					$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->sitemeta} a, {$wpdb->sitemeta} b
+					AND b.option_value < %d", $site_cache_like, $site_timeout_like, time() ) );
+			} elseif ( is_multisite() && is_main_site() && ( ! function_exists( 'is_main_network' ) || is_main_network() ) ) {
+				// Multisite stores site transients in the sitemeta table.
+				$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->sitemeta} a, {$wpdb->sitemeta} b
 					WHERE a.meta_key LIKE %s
 					AND a.meta_key NOT LIKE %s
 					AND b.meta_key = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.meta_key, 18 ) )
-					AND b.meta_value < %d", like_escape( '_site_aiwp_cache_' ) . '%', like_escape( '_site_aiwp_cache_timeout_' ) . '%', time() ) );
-				}
+					AND b.meta_value < %d", $site_cache_like, $site_timeout_like, time() ) );
 			}
 		}
 
 		public static function get_sites( $args ) { // Use wp_get_sites() if WP version is lower than 4.6.0
-			global $wp_version;
-			if ( version_compare( $wp_version, '4.6.0', '<' ) ) {
-				return wp_get_sites( $args );
-			} else {
+			global $wp_version, $wpdb;
+			if ( version_compare( $wp_version, '4.6.0', '>=' ) && function_exists( 'get_sites' ) ) {
 				$blogs = array();
 				foreach ( get_sites( $args ) as $blog ) {
 					$blogs[] = (array) $blog; // Convert WP_Site object to array
 				}
 				return $blogs;
 			}
+			if ( isset( $args['number'] ) && ! isset( $args['limit'] ) ) {
+				$args['limit'] = (int) $args['number'];
+			}
+			if ( function_exists( 'wp_get_sites' ) ) {
+				return wp_get_sites( $args );
+			}
+			$limit = isset( $args['limit'] ) ? max( 1, (int) $args['limit'] ) : 100;
+			return (array) $wpdb->get_results(
+				$wpdb->prepare( "SELECT blog_id, domain, path FROM {$wpdb->blogs} WHERE archived = '0' AND spam = '0' AND deleted = '0' ORDER BY blog_id ASC LIMIT %d", $limit ),
+				ARRAY_A
+			);
 		}
 
 		/**
@@ -597,9 +671,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 */
 		public static function ga3_ga4_mapping( $value ) {
 			$value = str_replace( 'ga:', '', $value );
-			$list = [ 'users' => 'totalUsers', 'sessionDuration' => 'userEngagementDuration', 'fullReferrer' => 'pageReferrer', 'source' => 'sessionSource', 'medium' => 'sessionMedium', 'dataSource' => 'platform',
+			$list = array( 'users' => 'totalUsers', 'sessionDuration' => 'userEngagementDuration', 'fullReferrer' => 'pageReferrer', 'source' => 'sessionSource', 'medium' => 'sessionMedium', 'dataSource' => 'platform',
 				// 'pagePath' => 'pagePathPlusQueryString',
-				'pageviews' => 'screenPageViews', 'pageviewsPerSession' => 'screenPageViewsPerSession', 'timeOnPage' => 'userEngagementDuration', 'channelGrouping' => 'sessionDefaultChannelGrouping', 'dayOfWeekName' => 'dayOfWeek', 'visitBounceRate' => 'bounceRate', 'organicSearches' => 'engagedSessions', 'socialNetwork' => 'language', 'visitorType' => 'newVsReturning', 'uniquePageviews' => 'sessions' ];
+				'pageviews' => 'screenPageViews', 'pageviewsPerSession' => 'screenPageViewsPerSession', 'timeOnPage' => 'userEngagementDuration', 'channelGrouping' => 'sessionDefaultChannelGrouping', 'dayOfWeekName' => 'dayOfWeek', 'visitBounceRate' => 'bounceRate', 'organicSearches' => 'engagedSessions', 'socialNetwork' => 'language', 'visitorType' => 'newVsReturning', 'uniquePageviews' => 'sessions' );
 			if ( isset( $list[$value] ) ) {
 				return $list[$value];
 			} else {
