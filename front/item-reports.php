@@ -25,12 +25,22 @@ if ( ! class_exists( 'AIWP_Frontend_Item_Reports' ) ) {
 				return;
 			}
 			if ( AIWP_Tools::check_roles( $this->aiwp->config->options['access_front'] ) && $this->aiwp->config->options['frontend_item_reports'] ) {
-				/* @formatter:off */
-				$args = array( 	'id' => 'aiwp-1',
-								'title' => '<span class="ab-icon"></span><span class="">' . __( "Analytics", 'analytics-insights' ) . '</span>',
-								'href' => '#1',
-								);
-				/* @formatter:on */
+				global $wp_version;
+				if ( version_compare( $wp_version, '3.8.0', '>=' ) ) {
+					/* @formatter:off */
+					$args = array( 	'id' => 'aiwp-1',
+									'title' => '<span class="ab-icon"></span><span class="">' . __( "Analytics", 'analytics-insights' ) . '</span>',
+									'href' => '#1',
+									);
+					/* @formatter:on */
+				} else {
+					$args = array(
+						'id'    => 'aiwp-1',
+						'title' => '<img class="aiwp-icon-oldwp" src="' . esc_url( AIWP_URL . 'admin/images/aiwp-icon.png' ) . '" alt="" style="vertical-align:middle;margin-right:4px;padding:0;" /><span>' . __( "Analytics", 'analytics-insights' ) . '</span>',
+						'href'  => '#1',
+						'meta'  => array( 'class' => 'aiwp-oldwp-bar' ),
+					);
+				}
 				$wp_admin_bar->add_node( $args );
 			}
 		}

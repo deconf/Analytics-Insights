@@ -132,10 +132,10 @@ Browse setup guides in the [Analytics Insights documentation](https://deconf.com
 
 == Screenshots ==
 
-1. Google Analytics 4 dashboard widget with sessions charts and engagement metrics
+1. Google Analytics 4 dashboard widget with traffic charts and engagement metrics
 2. Real-Time Google Analytics visitor counter, active pages, and device breakdown
-3. Interactive Geo Map showing visitor countries, regions, and cities
-4. Individual Google Analytics reports per Post and Page in the WordPress admin list
+3. Individual Google Analytics reports per Post and Page in the WordPress admin list
+4. Interactive Geo Map showing visitor countries, regions, and cities
 5. Top Pages, Top Referrers, and Organic Search keyword reports
 6. Audience overview with sessions, users, bounce rate, and traffic trends
 7. Per-page Google Analytics statistics opened from the frontend Admin Bar
@@ -144,18 +144,22 @@ Browse setup guides in the [Analytics Insights documentation](https://deconf.com
 
 == Upgrade Notice ==
 
+= 6.5.1 =
+After updating, please hard-refresh your browser (Ctrl+F5 on Windows / Cmd+Shift+R on Mac) to load the updated scripts and styles.
+
 == Changelog ==
 
-= 6.5.1 (2026.12.21) =
+= 6.5.1 (2026.12.20) =
 * Enhancements:
 	* redesign admin settings interface with clean card like layout
 	* redesign dashboard, per-page, and frontend widget charts
 	* new metric summary cards, Real-Time visitor counter, donut charts, Geo Map palette, and report tables
 * Bug Fixes:
 	* fix download event regex escaping, Tag Manager opt-out initialization, AMP output isolation, and multi-instance frontend widgets
-	* improve PHP 8+ compatibility, Quick Edit modal delegation, and OAuth token refresh resilience
+	* improve PHP 8+ compatibility, quick edit modal delegation, and OAuth token refresh resilience
+	* restore backward compatibility with WordPress 3.5+ and PHP 5.6+
 * Security:
-	* harden AJAX report endpoints, canonical URI, multisite isolation, and sensitive data masking
+	* harden AJAX report endpoints, canonical URI validation, multisite isolation, and admin sensitive data masking
 
 = 6.5 (2026.12.19) =
 * Bug Fixes:

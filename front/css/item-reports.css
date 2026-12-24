@@ -63,6 +63,25 @@
 	text-align: center;
 }
 
+[id^=aiwp-sel-metric-] .aiwp-swmetric-txt {
+	cursor: pointer;
+	border-radius: 4px;
+	font-size: 11px !important;
+	font-weight: 700;
+	min-width: 24px;
+	height: 24px;
+	line-height: 24px;
+	padding: 0 4px !important;
+	text-align: center;
+	color: #444;
+	display: inline-block;
+	box-sizing: border-box;
+}
+
+[id^=aiwp-sel-metric-] .aiwp-swmetric-txt:hover {
+	background-color: #e2e8f0;
+}
+
 [id^=aiwp-areachart-] {
 	height: 240px;
 }
@@ -251,27 +270,30 @@
 }
 
 [id^=aiwp-bottomstats-] .inside .small-box h3 {
-	font-family: inherit;
-	font-size: 12px;
-	font-weight: 500;
-	color: #64748b;
-	padding: 0 2px;
-	margin: 0 0 1px 0;
-	text-align: center;
-	text-overflow: ellipsis;
-	overflow: hidden;
-	white-space: nowrap;
-	line-height: 1.3;
+	font-family: inherit !important;
+	font-size: 12px !important;
+	font-weight: 500 !important;
+	color: #64748b !important;
+	padding: 0 2px !important;
+	margin: 0 0 1px 0 !important;
+	text-align: center !important;
+	text-overflow: ellipsis !important;
+	overflow: hidden !important;
+	white-space: nowrap !important;
+	line-height: 1.3 !important;
+	text-transform: none !important;
+	letter-spacing: normal !important;
 }
 
 [id^=aiwp-bottomstats-] .inside .small-box p {
-	font-size: 15px;
-	font-weight: 600;
-	color: #0f172a;
-	line-height: 1.3;
-	margin: 0;
-	text-align: center;
-	font-variant-numeric: tabular-nums;
+	font-size: 15px !important;
+	font-weight: 600 !important;
+	color: #0f172a !important;
+	line-height: 1.3 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	text-align: center !important;
+	font-variant-numeric: tabular-nums !important;
 }
 
 .aiwp-floatwraper {
@@ -305,121 +327,196 @@
 	margin: 10px auto 10px 0;
 }
 
-.ui-dialog.aiwp {
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue";
+/* Native AIWP Report Modal (Theme-Isolated, Zero jQuery UI Dialog Dependency) */
+body > .aiwp-window-modal {
+	display: none !important;
+}
+
+body.aiwp-modal-open {
+	overflow: hidden;
+}
+
+.aiwp-modal-overlay {
+	display: none !important;
+	position: fixed !important;
+	top: 0 !important;
+	left: 0 !important;
+	right: 0 !important;
+	bottom: 0 !important;
+	width: 100vw !important;
+	height: 100vh !important;
+	background: rgba(15, 23, 42, 0.48) !important;
+	backdrop-filter: blur(2px);
+	z-index: 160000 !important;
+	align-items: flex-start !important;
+	justify-content: center !important;
+	padding: 56px 16px 24px 16px !important;
+	box-sizing: border-box !important;
+	overflow-y: auto !important;
+}
+
+.aiwp-modal-overlay.is-open {
+	display: flex !important;
+}
+
+.aiwp-modal-dialog {
+	background: #ffffff !important;
+	border: 1px solid #e2e8f0 !important;
+	border-radius: 12px !important;
+	box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22) !important;
+	width: 500px !important;
+	max-width: 100% !important;
+	max-height: calc(100vh - 80px) !important;
+	display: flex !important;
+	flex-direction: column !important;
+	overflow: hidden !important;
+	box-sizing: border-box !important;
+	margin: 0 auto !important;
+	color: #0f172a !important;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif !important;
+	font-size: 13px !important;
+	line-height: 1.4 !important;
+	text-align: left !important;
+}
+
+.aiwp-modal-header {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	padding: 12px 16px !important;
+	background: #f8fafc !important;
+	border-bottom: 1px solid #e2e8f0 !important;
+	box-sizing: border-box !important;
+}
+
+.aiwp-modal-title {
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	color: #0f172a !important;
+	white-space: nowrap !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	line-height: 1.4 !important;
+}
+
+.aiwp-modal-close {
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	background: transparent !important;
+	border: 1px solid transparent !important;
+	border-radius: 6px !important;
+	color: #64748b !important;
+	font-size: 20px !important;
+	font-weight: 500 !important;
+	line-height: 1 !important;
+	width: 28px !important;
+	height: 28px !important;
+	min-height: 0 !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	cursor: pointer !important;
+	flex-shrink: 0 !important;
+	box-shadow: none !important;
+	text-transform: none !important;
+}
+
+.aiwp-modal-close:hover,
+.aiwp-modal-close:focus {
+	background: #e2e8f0 !important;
+	color: #0f172a !important;
+	outline: none !important;
+}
+
+.aiwp-modal-body {
+	padding: 14px 18px 16px 18px !important;
+	overflow-y: auto !important;
+	overflow-x: hidden !important;
+	box-sizing: border-box !important;
+}
+
+.aiwp-modal-body [id^=aiwp-container-] {
+	width: 100% !important;
+	max-width: 460px !important;
+	margin: 0 auto !important;
+}
+
+.aiwp-modal-dialog .aiwp-toolbar select {
+	box-sizing: border-box !important;
+	font-family: inherit !important;
+	font-size: 12.5px !important;
+	font-weight: 500 !important;
+	line-height: 1.4 !important;
+	color: #334155 !important;
+	border: 1px solid #e2e8f0 !important;
+	border-radius: 6px !important;
+	padding: 4px 28px 4px 10px !important;
+	min-height: 32px !important;
+	height: 32px !important;
+	width: auto !important;
+	max-width: 100% !important;
+	margin: 0 !important;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	background: #f8fafc url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23475569%22%2F%3E%3C%2Fsvg%3E') no-repeat right 6px center !important;
+	background-size: 15px 15px !important;
+	cursor: pointer !important;
+}
+
+.aiwp-modal-dialog .aiwp-toolbar select:hover {
+	border-color: #cbd5e1 !important;
+	background-color: #ffffff !important;
+}
+
+.aiwp-modal-dialog .aiwp-toolbar select:focus {
+	border-color: #1d7cf7 !important;
+	background-color: #ffffff !important;
+	box-shadow: 0 0 0 2px rgba(29, 124, 247, 0.14) !important;
+	outline: none !important;
+}
+
+.aiwp-modal-dialog .aiwp-toolbar select option {
+	font-family: inherit;
 	font-size: 13px;
-	-webkit-box-sizing: initial;
-	-moz-box-sizing: initial;
-	width: min-content !important;
+	color: #1e293b;
 }
 
-.ui-dialog.aiwp select {
-    --wp-admin--admin-bar--height: 32px;
-    -webkit-font-smoothing: subpixel-antialiased;
-    box-sizing: border-box;
-    font-family: inherit;
-    font-weight: inherit;
-    margin: 0 1px;
-    border: 1px solid #8c8f94;
-    font-size: 14px;
-    line-height: 2;
-    color: #2c3338;
-    border-color: #8c8f94;
-    box-shadow: none;
-    border-radius: 3px;
-    padding: 0 24px 0 8px;
-    min-height: 30px;
-    -webkit-appearance: none;
-    background: #fff url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23555%22%2F%3E%3C%2Fsvg%3E') no-repeat right 5px top 55%;
-    background-size: 16px 16px;
-    cursor: pointer;
-    vertical-align: middle;
-    max-width: 100%;
-}
-
-.ui-dialog.aiwp select:hover {
-	color: #2271b1;
-}
-
-.ui-dialog.aiwp select:focus {
-	border-color: #2271b1;
-	outline-offset: 0px;
-	outline: 0px;
-	color: #0a4b78;
-	box-shadow: 0 0 0 1px #2271b1;
-}
-
-.ui-dialog.aiwp select:active {
-	border-color: #8c8f94;
-	box-shadow: none;
-}
-
-.ui-dialog.aiwp select.disabled,
-.ui-dialog.aiwp select:disabled {
-	color: #a7aaad;
-	border-color: #dcdcde;
-	background-color: #f6f7f7;
-	/* The SVG is arrow-down-alt2 from Dashicons. */
-	background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23a0a5aa%22%2F%3E%3C%2Fsvg%3E');
-	box-shadow: none;
-	text-shadow: 0 1px 0 #fff;
-	cursor: default;
-	transform: none;
-}
-
-/* Reset Firefox inner outline that appears on :focus. */
-/* This ruleset overrides the color change on :focus thus needs to be after select:focus. */
-.ui-dialog.aiwp select:-moz-focusring {
-	color: transparent;
-	text-shadow: 0 0 0 #0a4b78;
-}
-
-/* Remove background focus style from IE11 while keeping focus style available on option elements. */
-.ui-dialog.aiwp select::-ms-value {
-	background: transparent;
-	color: #50575e;
-}
-
-.ui-dialog.aiwp select:hover::-ms-value {
-	color: #2271b1;
-}
-
-.ui-dialog.aiwp select:focus::-ms-value {
-	color: #0a4b78;
-}
-
-.ui-dialog.aiwp select.disabled::-ms-value,
-.ui-dialog.aiwp select:disabled::-ms-value {
-	color: #a7aaad;
-}
-
-/* Hide the native down arrow for select element on IE. */
-.ui-dialog.aiwp select::-ms-expand {
-	display: none;
-}
-
-.ui-dialog.aiwp select option {
-    font-family: inherit;
-    font-size: 14px;
-    line-height: 2;
-    cursor: pointer;
-    color: #2c3338;
-}
-
-.ui-dialog.aiwp button{
-	color: #646970;
-	background-color: inherit !important;
-}
-
-.ui-dialog.aiwp table {
+.aiwp-modal-dialog table {
 	margin: auto;
 	width: auto;
+	border: none;
 }
 
-.aiwp .ui-dialog-titlebar {
-	font-size: 1.1em;
-	text-overflow: ellipsis;
-	overflow: hidden;
+.aiwp-modal-dialog [id^=aiwp-orgchart-] td.google-visualization-orgchart-linenode {
+	border: none;
+}
+
+.aiwp-modal-dialog [id^=aiwp-orgchart-] td.google-visualization-orgchart-lineleft {
+	border-top: none;
+	border-right: none;
+	border-bottom: none;
+}
+
+.aiwp-modal-dialog [id^=aiwp-orgchart-] td.google-visualization-orgchart-lineright {
+	border-top: none;
+	border-left: none;
+	border-bottom: none;
+}
+
+.aiwp-modal-dialog [id^=aiwp-orgchart-] td.google-visualization-orgchart-linebottom {
+	border-top: none;
+	border-left: none;
+	border-right: none;
+}
+
+.aiwp-modal-dialog [id^=aiwp-tablechart-] .google-visualization-table-table {
+	width: 100% !important;
 }
 
 .aiwp-dashboard-control {
@@ -534,6 +631,11 @@
 #wpadminbar #wp-admin-bar-aiwp-1>.ab-item:before {
 	content: '\f239';
 	top: 2px;
+}
+
+#wpadminbar #wp-admin-bar-aiwp-1.aiwp-oldwp-bar>.ab-item:before {
+	content: none !important;
+	display: none !important;
 }
 
 .no-font-face #wpadminbar #wp-admin-bar-aiwp-1>.ab-item {

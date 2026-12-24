@@ -44,7 +44,13 @@ if ( ! class_exists( 'AIWP_Backend_Item_Reports' ) ) {
 		}
 
 		public function add_columns( $columns ) {
-			return array_merge( $columns, array( 'aiwp_stats' => '<span class="dashicons dashicons-chart-area" title="Analytics Insights"></span>' ) );
+			global $wp_version;
+			if ( version_compare( $wp_version, '3.8.0', '>=' ) ) {
+				$icon = '<span class="dashicons dashicons-chart-area" title="Analytics Insights"></span>';
+			} else {
+				$icon = '<img class="aiwp-icon-oldwp" src="' . esc_url( AIWP_URL . 'admin/images/aiwp-icon.png' ) . '" alt="Analytics Insights" title="Analytics Insights" />';
+			}
+			return array_merge( $columns, array( 'aiwp_stats' => $icon ) );
 		}
 	}
 }

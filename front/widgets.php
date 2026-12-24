@@ -96,6 +96,11 @@ final class AIWP_Frontend_Widget extends WP_Widget {
 		?>
 <script type="text/javascript">
 (function(widgetNum) {
+	if (!Array.isArray) {
+		Array.isArray = function(arg) {
+			return Object.prototype.toString.call(arg) === "[object Array]";
+		};
+	}
 	var chartDomId = "aiwp-widgetchart-" + widgetNum;
 	var totalsDomId = "aiwp-widgettotals-" + widgetNum;
 	var cachedChartRows = null;

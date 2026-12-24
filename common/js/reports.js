@@ -8,6 +8,12 @@
 
 "use strict";
 
+if (!Array.isArray) {
+	Array.isArray = function(arg) {
+		return Object.prototype.toString.call(arg) === '[object Array]';
+	};
+}
+
 var aiwpChartsReady = false;
 var aiwpChartsBlocked = false;
 var aiwpChartsQueue = [];
@@ -71,35 +77,13 @@ aiwpItemData.getSelector = function(scope) {
 	}
 }
 
-aiwpItemData.responsiveDialog = function() {
-	var dialog, wWidth, visible;
-
-	visible = jQuery(".ui-dialog:visible");
-
-	// on each visible dialog
-	visible.each(function() {
-		dialog = jQuery(this).find(".ui-dialog-content").data("ui-dialog");
-		// on each fluid dialog
-		if (dialog.options.fluid) {
-			wWidth = jQuery(window).width();
-			// window width vs dialog width
-			if (wWidth < (parseInt(dialog.options.maxWidth) + 50)) {
-				// don't fill the entire screen
-				jQuery(this).css("max-width", "90%");
-			} else {
-				// maxWidth bug fix
-				jQuery(this).css("max-width", dialog.options.maxWidth + "px");
-			}
-			// change dialog position
-			dialog.option("position", dialog.options.position);
-		}
-	});
-}
+aiwpItemData.responsiveDialog = function() {};
 
 jQuery.fn.extend({
 	aiwpItemReport: function(itemId) {
-		if (aiwpItemData.scope != 'admin-widgets' && this.hasClass('ui-dialog-content')) {
-			return this.dialog('open');
+		if (aiwpItemData.scope != 'admin-widgets' && typeof this.data('aiwpOpenModal') === 'function') {
+			this.data('aiwpOpenModal')();
+			return this;
 		}
 		var postData, tools, template, reports, refresh, init, swmetric, slug = "-" + itemId;
 
@@ -363,14 +347,22 @@ jQuery.fn.extend({
 				}
 
 				if (list == false) {
+					var useDash = (aiwpItemData.hasDashicons !== false);
 					if (aiwpItemData.scope == 'front-item' || aiwpItemData.scope == 'admin-item') {
 						output = ''; // Remove Sessions metric selection on item reports
-					} else {
+					} else if (useDash) {
 						output = '<span id="aiwp-swmetric-sessions' + slug + '" data-metric="sessions" title="' + tools.escape(aiwpItemData.i18n[5]) + '" class="dashicons dashicons-clock" style="font-size:22px;padding:4px;"></span>';
+					} else {
+						output = '<span id="aiwp-swmetric-sessions' + slug + '" data-metric="sessions" title="' + tools.escape(aiwpItemData.i18n[5]) + '" class="aiwp-swmetric-txt">S</span>';
 					}
 
-					output += '<span id="aiwp-swmetric-users' + slug + '" data-metric="users" title="' + tools.escape(aiwpItemData.i18n[6]) + '" class="dashicons dashicons-admin-users" style="font-size:22px;padding:4px;"></span>';
-					output += '<span id="aiwp-swmetric-pageviews' + slug + '" data-metric="pageviews" title="' + tools.escape(aiwpItemData.i18n[7]) + '" class="dashicons dashicons-admin-page" style="font-size:22px;padding:4px;"></span>';
+					if (useDash) {
+						output += '<span id="aiwp-swmetric-users' + slug + '" data-metric="users" title="' + tools.escape(aiwpItemData.i18n[6]) + '" class="dashicons dashicons-admin-users" style="font-size:22px;padding:4px;"></span>';
+						output += '<span id="aiwp-swmetric-pageviews' + slug + '" data-metric="pageviews" title="' + tools.escape(aiwpItemData.i18n[7]) + '" class="dashicons dashicons-admin-page" style="font-size:22px;padding:4px;"></span>';
+					} else {
+						output += '<span id="aiwp-swmetric-users' + slug + '" data-metric="users" title="' + tools.escape(aiwpItemData.i18n[6]) + '" class="aiwp-swmetric-txt">U</span>';
+						output += '<span id="aiwp-swmetric-pageviews' + slug + '" data-metric="pageviews" title="' + tools.escape(aiwpItemData.i18n[7]) + '" class="aiwp-swmetric-txt">PV</span>';
+					}
 
 					jQuery(id).html(output);
 
@@ -464,6 +456,9 @@ jQuery.fn.extend({
 			buildLayoutMarkup: function(layoutType) {
 				var tpl = '';
 				if (layoutType === 'realtime') {
+					var rtDeskIco = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-desktop"></span> ' : '';
+					var rtMobIco  = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-smartphone"></span> ' : '';
+					var rtTabIco  = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-tablet"></span> ' : '';
 					tpl += '<div id="aiwp-realtime' + slug + '">';
 					tpl += '<div class="aiwp-rt-box aiwp-rt-loading">';
 					tpl += '<div class="aiwp-rt-title"><span class="aiwp-rt-badge"><span class="aiwp-rt-dot"></span>' + reports.i18n[15] + '</span></div>';
@@ -471,9 +466,9 @@ jQuery.fn.extend({
 					tpl += '<div class="aiwp-online-ga4 aiwp-rt-skeleton-val" id="aiwp-online-ga4">&nbsp;</div>';
 					tpl += '</div>';
 					tpl += '<div class="aiwp-tdo-right-ga4" id="aiwp-tdo-right-ga4">';
-					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-desktop"></span> ' + reports.i18n[12] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
-					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-smartphone"></span> ' + reports.i18n[13] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
-					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-tablet"></span> ' + reports.i18n[14] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
+					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtDeskIco + reports.i18n[12] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
+					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtMobIco + reports.i18n[13] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
+					tpl += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtTabIco + reports.i18n[14] + '</div><div class="aiwp-bright-ga4 aiwp-skeleton-val">&nbsp;</div></div>';
 					tpl += '</div>';
 					tpl += '</div>';
 					tpl += '<div><div id="aiwp-pages" class="aiwp-pages"></div></div>';
@@ -798,7 +793,7 @@ jQuery.fn.extend({
 				});
 
 				google.visualization.events.addListener(control, 'ready', function() {
-					jQuery('.aiwp-dashboard-control input').prop('placeholder', aiwpItemData.i18n[31]);
+					jQuery('.aiwp-dashboard-control input').prop('placeholder', aiwpItemData.i18n[31] || aiwpItemData.i18n[30] || '');
 				});
 
 				wrapper = new google.visualization.ChartWrapper({
@@ -1203,9 +1198,12 @@ jQuery.fn.extend({
 					pagesEl.innerHTML = pgStatsTable ? '<div class="aiwp-pg">' + pgStatsTable + '</div>' : '';
 				}
 
-				rtInfoRight = '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-desktop"></span> ' + reports.i18n[12] + '</div><div class="aiwp-bright-ga4">' + desktopCount + '</div></div>';
-				rtInfoRight += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-smartphone"></span> ' + reports.i18n[13] + '</div><div class="aiwp-bright-ga4">' + mobileCount + '</div></div>';
-				rtInfoRight += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4"><span class="dashicons dashicons-tablet"></span> ' + reports.i18n[14] + '</div><div class="aiwp-bright-ga4">' + tabletCount + '</div></div>';
+				var rtDeskIcon = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-desktop"></span> ' : '';
+				var rtMobIcon  = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-smartphone"></span> ' : '';
+				var rtTabIcon  = (aiwpItemData.hasDashicons !== false) ? '<span class="dashicons dashicons-tablet"></span> ' : '';
+				rtInfoRight = '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtDeskIcon + reports.i18n[12] + '</div><div class="aiwp-bright-ga4">' + desktopCount + '</div></div>';
+				rtInfoRight += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtMobIcon + reports.i18n[13] + '</div><div class="aiwp-bright-ga4">' + mobileCount + '</div></div>';
+				rtInfoRight += '<div class="aiwp-bigtext-ga4"><div class="aiwp-bleft-ga4">' + rtTabIcon + reports.i18n[14] + '</div><div class="aiwp-bright-ga4">' + tabletCount + '</div></div>';
 
 				var rightEl = document.getElementById("aiwp-tdo-right-ga4");
 				if (rightEl) {
@@ -1258,7 +1256,8 @@ jQuery.fn.extend({
 					"text-align": "center"
 				});
 				if (response == 621) {
-					jQuery(target).html('<p><span style="font-size:4em;color:#778899;margin-left:-20px;" class="dashicons dashicons-clock"></span></p><br><p style="font-size:1.1em;color:#778899;">' + aiwpItemData.i18n[13] + '</p>');
+					var clockHtml = (aiwpItemData.hasDashicons !== false) ? '<p><span style="font-size:4em;color:#778899;margin-left:-20px;" class="dashicons dashicons-clock"></span></p><br>' : '';
+					jQuery(target).html(clockHtml + '<p style="font-size:1.1em;color:#778899;">' + aiwpItemData.i18n[13] + '</p>');
 				} else {
 					jQuery(target).text(aiwpItemData.i18n[12] + ' ' + String(response));
 				}
@@ -1500,6 +1499,69 @@ jQuery.fn.extend({
 			}
 		}
 
+		var $windowEl = this;
+
+		if (aiwpItemData.scope != 'admin-widgets') {
+			var overlayId = 'aiwp-modal-overlay' + slug;
+			var $overlay = jQuery('#' + overlayId);
+			if (!$overlay.length) {
+				$overlay = jQuery(
+					'<div id="' + overlayId + '" class="aiwp-modal-overlay" role="dialog" aria-modal="true">' +
+						'<div class="aiwp-modal-dialog">' +
+							'<div class="aiwp-modal-header">' +
+								'<span class="aiwp-modal-title"></span>' +
+								'<button type="button" class="aiwp-modal-close" aria-label="Close">&times;</button>' +
+							'</div>' +
+							'<div class="aiwp-modal-body"></div>' +
+						'</div>' +
+					'</div>'
+				);
+				jQuery('body').append($overlay);
+				$overlay.find('.aiwp-modal-body').append($windowEl);
+			}
+
+			var closeModal = function() {
+				$overlay.removeClass('is-open');
+				if (!jQuery('.aiwp-modal-overlay.is-open').length) {
+					jQuery('body').removeClass('aiwp-modal-open');
+				}
+				if (reports.rtRuns) {
+					clearInterval(reports.rtRuns);
+					reports.rtRuns = null;
+				}
+				jQuery(window).off('focus.aiwpRt' + slug + ' blur.aiwpRt' + slug);
+				jQuery(document).off('keydown.aiwpModal' + slug);
+			};
+
+			var openModal = function() {
+				$overlay.find('.aiwp-modal-title').text(reports.getTitle(aiwpItemData.scope) || '');
+				$overlay.addClass('is-open');
+				jQuery('body').addClass('aiwp-modal-open');
+				jQuery(document).off('keydown.aiwpModal' + slug).on('keydown.aiwpModal' + slug, function(ev) {
+					if (ev.key === 'Escape' || ev.keyCode === 27) {
+						closeModal();
+					}
+				});
+				if (reports.needsRedraw) {
+					reports.needsRedraw = false;
+					reports.refresh();
+				}
+			};
+
+			$overlay.off('click.aiwpModal').on('click.aiwpModal', function(ev) {
+				if (ev.target === this) {
+					closeModal();
+				}
+			});
+			$overlay.find('.aiwp-modal-close').off('click.aiwpModal').on('click.aiwpModal', function(ev) {
+				ev.preventDefault();
+				closeModal();
+			});
+
+			$windowEl.data('aiwpOpenModal', openModal);
+			openModal();
+		}
+
 		template.init();
 
 		reports.init();
@@ -1531,38 +1593,7 @@ jQuery.fn.extend({
 			reports.init();
 		});
 
-		if (aiwpItemData.scope == 'admin-widgets') {
-			return;
-		} else {
-			return this.dialog({
-				width: 'auto',
-				maxWidth: 540,
-				height: 'auto',
-				modal: true,
-				fluid: true,
-				dialogClass: 'aiwp wp-dialog',
-				resizable: false,
-				title: reports.getTitle(aiwpItemData.scope),
-				position: {
-					my: "top",
-					at: "top+100",
-					of: window
-				},
-				open: function() {
-					if (reports.needsRedraw) {
-						reports.needsRedraw = false;
-						reports.refresh();
-					}
-				},
-				close: function() {
-					if (reports.rtRuns) {
-						clearInterval(reports.rtRuns);
-						reports.rtRuns = null;
-					}
-					jQuery(window).off("focus.aiwpRt" + slug + " blur.aiwpRt" + slug);
-				}
-			});
-		}
+		return this;
 	}
 });
 
@@ -1574,7 +1605,7 @@ function AIWPReportLoad() {
 			jQuery(document).on("click", aiwpItemData.getSelector(aiwpItemData.scope), function(e) {
 				e.preventDefault();
 				if (!jQuery("#aiwp-window-1").length) {
-					jQuery("body").append('<div id="aiwp-window-1"></div>');
+					jQuery("body").append('<div id="aiwp-window-1" class="aiwp-window-modal"></div>');
 				}
 				jQuery('#aiwp-window-1').aiwpItemReport(1);
 			});
@@ -1586,20 +1617,10 @@ function AIWPReportLoad() {
 					return;
 				}
 				if (!jQuery("#aiwp-window-" + targetId).length) {
-					jQuery("body").append('<div id="aiwp-window-' + targetId + '"></div>');
+					jQuery("body").append('<div id="aiwp-window-' + targetId + '" class="aiwp-window-modal"></div>');
 				}
 				jQuery('#aiwp-window-' + targetId).aiwpItemReport(targetId);
 			});
 		}
 	}
-
-	// on window resize
-	jQuery(window).on("resize", function() {
-		aiwpItemData.responsiveDialog();
-	});
-
-	// dialog width larger than viewport
-	jQuery(document).on("dialogopen", ".ui-dialog", function(event, ui) {
-		aiwpItemData.responsiveDialog();
-	});
 }

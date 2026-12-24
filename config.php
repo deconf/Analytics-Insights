@@ -224,11 +224,15 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			}
 
 			$valid_roles = null;
+			$wp_roles_obj = null;
 			if ( function_exists( 'wp_roles' ) ) {
 				$wp_roles_obj = wp_roles();
-				if ( is_object( $wp_roles_obj ) && isset( $wp_roles_obj->roles ) && is_array( $wp_roles_obj->roles ) ) {
-					$valid_roles = array_keys( $wp_roles_obj->roles );
-				}
+			} elseif ( class_exists( 'WP_Roles' ) ) {
+				global $wp_roles;
+				$wp_roles_obj = ( isset( $wp_roles ) && is_object( $wp_roles ) ) ? $wp_roles : new WP_Roles();
+			}
+			if ( is_object( $wp_roles_obj ) && isset( $wp_roles_obj->roles ) && is_array( $wp_roles_obj->roles ) ) {
+				$valid_roles = array_keys( $wp_roles_obj->roles );
 			}
 			foreach ( array( 'access_front', 'access_back', 'track_exclude' ) as $role_opt ) {
 				if ( isset( $options[ $role_opt ] ) ) {

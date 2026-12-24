@@ -193,6 +193,7 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 						'language' => get_bloginfo( 'language' ),
 						'viewList' => $views,
 						'scope' => 'admin-widgets',
+						'hasDashicons' => (bool) wp_style_is( 'dashicons', 'registered' ),
 					)
 
 					);
@@ -217,9 +218,8 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 						$region = false;
 					}
 					wp_enqueue_style( 'aiwp-backend-item-reports', AIWP_URL . 'admin/css/item-reports' . AIWP_Tools::script_debug_suffix() . '.css', null, AIWP_CURRENT_VERSION );
-					wp_enqueue_style( "wp-jquery-ui-dialog" );
 					wp_register_script( 'googlecharts', 'https://www.gstatic.com/charts/loader.js', array(), null );
-					wp_enqueue_script( 'aiwp-backend-item-reports', AIWP_URL . 'common/js/reports' . AIWP_Tools::script_debug_suffix() . '.js', array( 'googlecharts', 'jquery', 'jquery-ui-dialog' ), AIWP_CURRENT_VERSION, true );
+					wp_enqueue_script( 'aiwp-backend-item-reports', AIWP_URL . 'common/js/reports' . AIWP_Tools::script_debug_suffix() . '.js', array( 'googlecharts', 'jquery' ), AIWP_CURRENT_VERSION, true );
 					/* @formatter:off */
 					wp_localize_script( 'aiwp-backend-item-reports', 'aiwpItemData', array(
 						'ajaxurl' => admin_url( 'admin-ajax.php' ),
@@ -250,13 +250,13 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 							__( "A JavaScript Error is blocking plugin resources!", 'analytics-insights' ), //0
 							__( "Traffic Mediums", 'analytics-insights' ),
 							__( "Visitor Type", 'analytics-insights' ),
-							__( "Language", 'analytics-insights' ),
 							__( "Search Engines", 'analytics-insights' ),
+							__( "Language", 'analytics-insights' ),
 							__( "Sessions", 'analytics-insights' ),
 							__( "Users", 'analytics-insights' ),
 							__( "Page Views", 'analytics-insights' ),
 							__( "Bounce Rate", 'analytics-insights' ),
-							__( "Organic Search", 'analytics-insights' ),
+							__( "Session Duration", 'analytics-insights' ),
 							__( "Pages/Session", 'analytics-insights' ),
 							__( "Invalid response", 'analytics-insights' ),
 							__( "Error:", 'analytics-insights' ),
@@ -275,7 +275,7 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 							__( "Future Use", 'analytics-insights' ), //25
 							__( "Organic Search", 'analytics-insights' ),
 							__( "Engaged Sessions", 'analytics-insights' ),
-							__( "Exit Rate", 'analytics-insights' ),
+							__( "Total Engagement", 'analytics-insights' ),
 							__( "", 'analytics-insights' ),
 							__( "", 'analytics-insights' ),
 							__( "Search ...", 'analytics-insights' ), //31
@@ -286,6 +286,7 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 						'language' => get_bloginfo( 'language' ),
 						'viewList' => false,
 						'scope' => 'admin-item',
+						'hasDashicons' => (bool) wp_style_is( 'dashicons', 'registered' ),
 						)
 					);
 					/* @formatter:on */

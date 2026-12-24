@@ -27,14 +27,15 @@ jQuery( document ).ready( function () {
 	}
 
 	if ( window.location.href.indexOf( "page=aiwp_settings" ) !== -1 && window.history && typeof window.history.replaceState === "function" && ( window.location.search.indexOf( "code=" ) !== -1 || window.location.search.indexOf( "state=" ) !== -1 ) ) {
-		try {
-			var cleanUrl = new URL( window.location.href );
-			cleanUrl.searchParams.delete( "code" );
-			cleanUrl.searchParams.delete( "aiwp_access_code" );
-			cleanUrl.searchParams.delete( "state" );
-			cleanUrl.searchParams.delete( "scope" );
-			window.history.replaceState( null, document.title, cleanUrl.toString() );
-		} catch ( err ) {}
+		var rawParams = window.location.search.replace( /^\?/, "" ).split( "&" );
+		var keptParams = [];
+		for ( var i = 0; i < rawParams.length; i++ ) {
+			if ( rawParams[ i ] && ! /^(code|aiwp_access_code|state|scope)=/i.test( rawParams[ i ] ) ) {
+				keptParams.push( rawParams[ i ] );
+			}
+		}
+		var cleanHref = window.location.pathname + ( keptParams.length ? "?" + keptParams.join( "&" ) : "" ) + window.location.hash;
+		window.history.replaceState( null, document.title, cleanHref );
 	}
 
 	if ( window.location.href.indexOf( "page=aiwp_" ) !== -1 ) {
