@@ -15,37 +15,174 @@ if (!Array.isArray) {
 }
 
 var aiwpChartsReady = false;
+var aiwpChartsLoading = false;
 var aiwpChartsBlocked = false;
 var aiwpChartsQueue = [];
+var aiwpMemCache = {};
+
+function aiwpAllPackagesPresent() {
+	return Boolean(
+		typeof google !== 'undefined' &&
+		google.visualization &&
+		google.visualization.AreaChart &&
+		google.visualization.PieChart &&
+		google.visualization.Table &&
+		google.visualization.OrgChart &&
+		google.visualization.GeoChart &&
+		google.visualization.Dashboard &&
+		google.visualization.ControlWrapper &&
+		google.visualization.ChartWrapper
+	);
+}
+
+function aiwpFlushChartsQueue() {
+	aiwpChartsReady = true;
+	aiwpChartsLoading = false;
+	while (aiwpChartsQueue.length) {
+		(aiwpChartsQueue.shift())();
+	}
+}
+
+function aiwpHandleChartsLoadError() {
+	aiwpChartsLoading = false;
+	aiwpChartsBlocked = true;
+	aiwpChartsQueue = [];
+	jQuery('[id^="aiwp-reports-"]').removeClass('aiwp-is-loading');
+	jQuery('[id^="aiwp-status-"]').css({
+		"margin-top": "3px",
+		"padding-left": "5px",
+		"height": "auto",
+		"color": "#000",
+		"border-left": "5px solid red"
+	}).text(aiwpItemData.i18n[0]);
+}
+
+function aiwpInitGooglePackages() {
+	if (aiwpAllPackagesPresent()) {
+		aiwpFlushChartsQueue();
+		return;
+	}
+	var loadOpts = {
+		'packages': ['corechart', 'table', 'orgchart', 'geochart', 'controls']
+	};
+	if (aiwpItemData.mapsApiKey) {
+		loadOpts.mapsApiKey = aiwpItemData.mapsApiKey;
+	}
+	try {
+		var loadPromise = google.charts.load('current', loadOpts);
+		if (loadPromise && typeof loadPromise.then === 'function') {
+			loadPromise.then(aiwpFlushChartsQueue, function() {
+				if (typeof google !== 'undefined' && google.visualization && google.visualization.AreaChart) {
+					aiwpFlushChartsQueue();
+				} else {
+					aiwpHandleChartsLoadError();
+				}
+			});
+		}
+		google.charts.setOnLoadCallback(aiwpFlushChartsQueue);
+	} catch (err) {
+		try {
+			if (typeof google !== 'undefined' && google.visualization && google.visualization.AreaChart) {
+				aiwpFlushChartsQueue();
+			} else if (typeof google !== 'undefined' && google.charts && typeof google.charts.setOnLoadCallback === 'function') {
+				google.charts.setOnLoadCallback(aiwpFlushChartsQueue);
+			} else {
+				aiwpHandleChartsLoadError();
+			}
+		} catch (innerErr) {
+			aiwpHandleChartsLoadError();
+		}
+	}
+}
+
+function aiwpFindExistingChartsScript(targetUrl) {
+	var scripts = document.getElementsByTagName('script');
+	for (var i = 0; i < scripts.length; i++) {
+		var s = scripts[i].getAttribute('src') || scripts[i].src || '';
+		if (s && (s.indexOf('gstatic.com/charts/loader.js') !== -1 || (targetUrl && s.indexOf(targetUrl) !== -1))) {
+			return scripts[i];
+		}
+	}
+	return null;
+}
+
+function aiwpEnsureGoogleCharts() {
+	if (aiwpChartsReady || aiwpChartsLoading || aiwpChartsBlocked) {
+		return;
+	}
+	if (aiwpAllPackagesPresent()) {
+		aiwpFlushChartsQueue();
+		return;
+	}
+	if (typeof google !== 'undefined' && google.charts) {
+		aiwpChartsLoading = true;
+		aiwpInitGooglePackages();
+		return;
+	}
+	var loaderUrl = aiwpItemData.chartsLoaderUrl || 'https://www.gstatic.com/charts/loader.js';
+	var existingScript = aiwpFindExistingChartsScript(loaderUrl);
+	aiwpChartsLoading = true;
+
+	if (existingScript) {
+		var pollTicks = 0;
+		var pollTimer = setInterval(function() {
+			pollTicks++;
+			if (aiwpChartsReady || aiwpChartsBlocked) {
+				clearInterval(pollTimer);
+				return;
+			}
+			if (typeof google !== 'undefined' && google.charts) {
+				clearInterval(pollTimer);
+				aiwpInitGooglePackages();
+			} else if (pollTicks >= 100) {
+				clearInterval(pollTimer);
+				aiwpHandleChartsLoadError();
+			}
+		}, 100);
+		if (existingScript.addEventListener) {
+			existingScript.addEventListener('load', function() {
+				clearInterval(pollTimer);
+				if (typeof google !== 'undefined' && google.charts) {
+					aiwpInitGooglePackages();
+				}
+			});
+			existingScript.addEventListener('error', function() {
+				clearInterval(pollTimer);
+				aiwpHandleChartsLoadError();
+			});
+		}
+		return;
+	}
+
+	var scriptEl = document.createElement('script');
+	scriptEl.type = 'text/javascript';
+	scriptEl.async = true;
+	scriptEl.src = loaderUrl;
+	scriptEl.onload = function() {
+		if (typeof google !== 'undefined' && google.charts) {
+			aiwpInitGooglePackages();
+		} else {
+			aiwpHandleChartsLoadError();
+		}
+	};
+	scriptEl.onerror = aiwpHandleChartsLoadError;
+	(document.head || document.getElementsByTagName('head')[0] || document.body).appendChild(scriptEl);
+}
 
 function aiwpWhenChartsReady(callback) {
 	if (aiwpChartsReady) {
 		callback();
-	} else if (!aiwpChartsBlocked) {
-		aiwpChartsQueue.push(callback);
+		return;
 	}
+	if (aiwpChartsBlocked) {
+		return;
+	}
+	aiwpChartsQueue.push(callback);
+	aiwpEnsureGoogleCharts();
 }
 
-if (typeof google !== 'undefined' && google.charts) {
-	if (aiwpItemData.mapsApiKey) {
-		google.charts.load('current', {
-			'mapsApiKey': aiwpItemData.mapsApiKey,
-			'packages': ['corechart', 'table', 'orgchart', 'geochart', 'controls']
-		});
-	} else {
-		google.charts.load('current', {
-			'packages': ['corechart', 'table', 'orgchart', 'geochart', 'controls']
-		});
-	}
-
-	google.charts.setOnLoadCallback(function() {
-		aiwpChartsReady = true;
-		while (aiwpChartsQueue.length) {
-			(aiwpChartsQueue.shift())();
-		}
-	});
-} else {
-	aiwpChartsBlocked = true;
+if (aiwpItemData.scope === 'admin-widgets') {
+	aiwpEnsureGoogleCharts();
 }
 
 jQuery(AIWPReportLoad);
@@ -75,7 +212,7 @@ aiwpItemData.getSelector = function(scope) {
 	} else {
 		return 'li[id^="wp-admin-bar-aiwp"] a';
 	}
-}
+};
 
 aiwpItemData.responsiveDialog = function() {};
 
@@ -134,6 +271,174 @@ jQuery.fn.extend({
 			},
 			isNumeric: function(string) {
 				return !isNaN(parseFloat(string)) && isFinite(string);
+			},
+
+			getNowSec: function() {
+				return Math.floor((new Date()).getTime() / 1000);
+			},
+
+			getTimeshift: function(projectId) {
+				if (projectId && aiwpItemData.viewTimeshifts && typeof aiwpItemData.viewTimeshifts[projectId] === 'number') {
+					return aiwpItemData.viewTimeshifts[projectId];
+				}
+				return parseInt(aiwpItemData.timeshift, 10) || 0;
+			},
+
+			computeReportTtl: function(from, projectId, hasPartialEmpty) {
+				var ga4Local = tools.getNowSec() + tools.getTimeshift(projectId);
+				var ttl;
+				if (from === 'today') {
+					ttl = 3600 - (((ga4Local % 3600) + 3600) % 3600);
+				} else {
+					ttl = 86400 - (((ga4Local % 86400) + 86400) % 86400);
+				}
+				if (ttl < 30) {
+					ttl = 30;
+				}
+				if (hasPartialEmpty && ttl > 300) {
+					ttl = 300;
+				}
+				return ttl;
+			},
+
+			isZeroSubReport: function(sub) {
+				if (!Array.isArray(sub)) {
+					return sub == 621;
+				}
+				if (sub.length <= 1) {
+					return true;
+				}
+				if (sub.length === 9 && !Array.isArray(sub[0])) {
+					var s0 = parseFloat(String(sub[0]).replace(/[^0-9.-]/g, '')) || 0;
+					var s2 = parseFloat(String(sub[2]).replace(/[^0-9.-]/g, '')) || 0;
+					return (s0 === 0 && s2 === 0);
+				}
+				if (Array.isArray(sub[0])) {
+					for (var r = 1; r < sub.length; r++) {
+						if (!Array.isArray(sub[r]) || typeof sub[r][1] !== 'number') {
+							return false;
+						}
+						if (sub[r][1] > 0) {
+							return false;
+						}
+					}
+					return true;
+				}
+				return false;
+			},
+
+			inspectCacheableResponse: function(response) {
+				if (!Array.isArray(response) || !response.length) {
+					return { ok: false, partialEmpty: false };
+				}
+				var hasValidArray = false;
+				var hasZeroOrEmpty = false;
+				for (var i = 0; i < response.length; i++) {
+					if (Array.isArray(response[i])) {
+						hasValidArray = true;
+						if (tools.isZeroSubReport(response[i])) {
+							hasZeroOrEmpty = true;
+						}
+					} else if (response[i] == 621) {
+						hasZeroOrEmpty = true;
+					} else {
+						return { ok: false, partialEmpty: false };
+					}
+				}
+				if (!hasValidArray) {
+					return { ok: false, partialEmpty: false };
+				}
+				return { ok: true, partialEmpty: hasZeroOrEmpty };
+			},
+
+			buildCacheKey: function(projectId, from, to, fullQuery, metricUsed) {
+				var scopeVer = aiwpItemData.cacheScope || 'v1';
+				var viewPart;
+				if (aiwpItemData.scope === 'admin-item') {
+					viewPart = String(itemId);
+				} else if (aiwpItemData.scope === 'front-item') {
+					viewPart = String(aiwpItemData.filter || '');
+				} else {
+					viewPart = (projectId && projectId !== 'false') ? String(projectId) : 'default';
+				}
+				var metricPart = (String(fullQuery).indexOf(',bottomstats') !== -1) ? '-' : String(metricUsed || '');
+				return 'aiwp_rc_' + scopeVer + '|' + aiwpItemData.scope + '|' + viewPart + '|' + String(from) + '|' + String(to) + '|' + String(fullQuery) + '|' + metricPart;
+			},
+
+			cacheGet: function(key) {
+				var nowUtc = tools.getNowSec();
+				var memHit = aiwpMemCache[key];
+				if (memHit) {
+					if (memHit.e > nowUtc && Array.isArray(memHit.d)) {
+						return memHit.d;
+					}
+					delete aiwpMemCache[key];
+				}
+				try {
+					if (window.sessionStorage) {
+						var raw = window.sessionStorage.getItem(key);
+						if (raw) {
+							var parsed = JSON.parse(raw);
+							if (parsed && parsed.e > nowUtc && Array.isArray(parsed.d)) {
+								aiwpMemCache[key] = parsed;
+								return parsed.d;
+							}
+							window.sessionStorage.removeItem(key);
+						}
+					}
+				} catch (err) {}
+				return null;
+			},
+
+			cacheSet: function(key, response, from, projectId) {
+				var verdict = tools.inspectCacheableResponse(response);
+				if (!verdict.ok) {
+					return;
+				}
+				var nowUtc = tools.getNowSec();
+				var ttl = tools.computeReportTtl(from, projectId, verdict.partialEmpty);
+				var payload = {
+					e: nowUtc + ttl,
+					t: nowUtc,
+					d: response
+				};
+				aiwpMemCache[key] = payload;
+				try {
+					if (window.sessionStorage) {
+						var activePrefix = 'aiwp_rc_' + (aiwpItemData.cacheScope || 'v1') + '|';
+						var toRemove = [];
+						var validEntries = [];
+						var k, i, itemRaw, itemObj;
+						for (i = 0; i < window.sessionStorage.length; i++) {
+							k = window.sessionStorage.key(i);
+							if (k && k.indexOf('aiwp_rc_') === 0 && k !== key) {
+								if (k.indexOf(activePrefix) !== 0) {
+									toRemove.push(k);
+								} else {
+									itemRaw = window.sessionStorage.getItem(k);
+									itemObj = itemRaw ? JSON.parse(itemRaw) : null;
+									if (!itemObj || !itemObj.e || itemObj.e <= nowUtc) {
+										toRemove.push(k);
+									} else {
+										validEntries.push({ k: k, t: itemObj.t || 0 });
+									}
+								}
+							}
+						}
+						for (i = 0; i < toRemove.length; i++) {
+							window.sessionStorage.removeItem(toRemove[i]);
+						}
+						if (validEntries.length >= 25) {
+							validEntries.sort(function(a, b) {
+								return a.t - b.t;
+							});
+							while (validEntries.length >= 25) {
+								window.sessionStorage.removeItem(validEntries.shift().k);
+							}
+						}
+						window.sessionStorage.setItem(key, JSON.stringify(payload));
+					}
+				} catch (err) {}
 			},
 			tintColor: function(hex, weight) {
 				var h = String(hex || '#1d7cf7').replace('#', '');
@@ -426,7 +731,7 @@ jQuery.fn.extend({
 				template.addOptions('#aiwp-sel-report' + slug, aiwpItemData.reportList);
 				template.addOptions('#aiwp-sel-metric' + slug, false);
 			}
-		}
+		};
 
 		reports = {
 			oldViewPort: 0,
@@ -529,7 +834,7 @@ jQuery.fn.extend({
 				return tpl;
 			},
 
-			ensureLayout: function(layoutType) {
+			ensureLayout: function(layoutType, skipDimIfReady) {
 				var wrapperMap = {
 					'realtime': '#aiwp-realtime' + slug,
 					'areaChartBottomStats': '#aiwp-areachartbottomstats' + slug,
@@ -549,7 +854,7 @@ jQuery.fn.extend({
 				if (!jQuery(wrapperSel).length || jQuery(wrapperSel).find('.aiwp-has-error').length > 0) {
 					reports.resetReportContainer();
 					jQuery('#aiwp-reports' + slug).html(reports.buildLayoutMarkup(layoutType));
-				} else {
+				} else if (!skipDimIfReady || !aiwpChartsReady) {
 					jQuery('#aiwp-reports' + slug).addClass('aiwp-is-loading');
 				}
 			},
@@ -769,7 +1074,32 @@ jQuery.fn.extend({
 
 			drawTableChart: function(data) {
 				var chartData, options, chart, dashboard, control, wrapper;
+				var isEmptyTable = (!Array.isArray(data) || data.length <= 1);
 
+				if (isEmptyTable) {
+					jQuery('#aiwp-control' + slug).empty().hide();
+					chartData = new google.visualization.DataTable();
+					chartData.addColumn('string', (data && data[0] && data[0][0]) ? String(data[0][0]) : '');
+					chartData.addColumn('number', (data && data[0] && data[0][1]) ? String(data[0][1]) : '');
+					chartData.addRow(['', { v: 0, f: '' }]);
+					chart = new google.visualization.Table(document.getElementById('aiwp-tablechart' + slug));
+					chart.draw(chartData, {
+						width: '100%',
+						allowHtml: true,
+						sort: 'disable',
+						page: 'disable',
+						cssClassNames: {
+							tableRow: 'aiwp-table-empty-row',
+							oddTableRow: 'aiwp-table-empty-row',
+							hoverTableRow: 'aiwp-table-empty-row',
+							selectedTableRow: 'aiwp-table-empty-row',
+							tableCell: 'aiwp-table-empty-cell'
+						}
+					});
+					return;
+				}
+
+				jQuery('#aiwp-control' + slug).show();
 				chartData = google.visualization.arrayToDataTable(data);
 				options = {
 					page: 'enable',
@@ -788,7 +1118,7 @@ jQuery.fn.extend({
 					options: {
 						filterColumnIndex: 0,
 						matchType: 'any',
-						ui: { label: '', cssClass: 'aiwp-dashboard-control' },
+						ui: { label: '', cssClass: 'aiwp-dashboard-control' }
 					}
 				});
 
@@ -799,52 +1129,91 @@ jQuery.fn.extend({
 				wrapper = new google.visualization.ChartWrapper({
 					'chartType': 'Table',
 					'containerId': 'aiwp-tablechart' + slug,
-					'options': options,
+					'options': options
 				});
 
 				dashboard.bind(control, wrapper);
-
 				dashboard.draw(chartData);
-
-
-
 			},
 
 			drawOrgChart: function(data) {
-				var chartData, options, chart;
+				var chartData, options, chart, centerOrgScroll;
 				var mainColor = (aiwpItemData.colorVariations && aiwpItemData.colorVariations[0]) ? aiwpItemData.colorVariations[0] : '#1e73be';
 				var orgEl = document.getElementById('aiwp-orgchart' + slug);
-	
+
 				if (orgEl && orgEl.style && orgEl.style.setProperty) {
 					orgEl.style.setProperty('--aiwp-org-bg', tools.hexToRgba(mainColor, 0.07));
 				}
-	
-				chartData = google.visualization.arrayToDataTable(data);
+
+				centerOrgScroll = function() {
+					if (orgEl && orgEl.scrollWidth > orgEl.clientWidth) {
+						orgEl.scrollLeft = Math.round((orgEl.scrollWidth - orgEl.clientWidth) / 2);
+					}
+				};
+
+				chartData = new google.visualization.DataTable();
+				chartData.addColumn('string', 'Node');
+				chartData.addColumn('string', 'Parent');
+				if (Array.isArray(data) && data.length) {
+					chartData.addRows(data);
+				}
 				options = {
 					allowCollapse: true,
 					allowHtml: true,
 					height: '100%'
 				};
 				chart = new google.visualization.OrgChart(orgEl);
-	
+
+				google.visualization.events.addListener(chart, 'ready', function() {
+					centerOrgScroll();
+					setTimeout(centerOrgScroll, 0);
+				});
+				google.visualization.events.addListener(chart, 'collapse', function() {
+					setTimeout(centerOrgScroll, 0);
+				});
+
 				chart.draw(chartData, options);
+				centerOrgScroll();
 			},
 
 			drawPieChart: function(id, data, title) {
 				var chartData, options, chart;
+				var targetEl = document.getElementById('aiwp-' + id + slug);
+				if (!targetEl) {
+					return;
+				}
+				var isEmptyPie = (!Array.isArray(data) || data.length <= 1);
+				if (!isEmptyPie) {
+					var pieSum = 0;
+					for (var pi = 1; pi < data.length; pi++) {
+						pieSum += (parseFloat(data[pi][1]) || 0);
+					}
+					if (pieSum <= 0) {
+						isEmptyPie = true;
+					}
+				}
 
-				chartData = google.visualization.arrayToDataTable(data);
+				if (isEmptyPie) {
+					chartData = google.visualization.arrayToDataTable([
+						['Type', 'Value'],
+						['0', 1]
+					]);
+				} else {
+					chartData = google.visualization.arrayToDataTable(data);
+				}
+
 				options = {
 					is3D: false,
 					pieHole: 0.56,
 					pieSliceBorderColor: '#ffffff',
 					tooltipText: 'percentage',
-					tooltip: {
+					tooltip: isEmptyPie ? { trigger: 'none' } : {
 						textStyle: {
 							color: '#334155',
 							fontSize: 11
 						}
 					},
+					enableInteractivity: !isEmptyPie,
 					legend: 'none',
 					backgroundColor: 'transparent',
 					chartArea: {
@@ -857,14 +1226,47 @@ jQuery.fn.extend({
 						fontSize: 12,
 						bold: true
 					},
-					pieSliceText: 'percentage',
+					pieSliceText: isEmptyPie ? 'none' : 'percentage',
 					pieSliceTextStyle: {
 						color: '#ffffff',
 						fontSize: 10
 					},
-					colors: aiwpItemData.colorVariations
+					colors: isEmptyPie ? ['#e2e8f0'] : aiwpItemData.colorVariations
 				};
-				chart = new google.visualization.PieChart(document.getElementById('aiwp-' + id + slug));
+				chart = new google.visualization.PieChart(targetEl);
+
+				if (isEmptyPie) {
+					google.visualization.events.addListener(chart, 'ready', function() {
+						try {
+							var svg = targetEl.getElementsByTagName('svg')[0];
+							if (!svg) {
+								return;
+							}
+							var paths = svg.getElementsByTagName('path');
+							var ringPath = null;
+							for (var p = 0; p < paths.length; p++) {
+								if (paths[p].getAttribute('fill') === '#e2e8f0') {
+									ringPath = paths[p];
+									break;
+								}
+							}
+							if (ringPath && ringPath.getBBox) {
+								var box = ringPath.getBBox();
+								if (box && box.width > 0 && box.height > 0) {
+									var txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+									txt.setAttribute('x', (box.x + box.width / 2).toFixed(2));
+									txt.setAttribute('y', (box.y + box.height / 2 + 4.5).toFixed(2));
+									txt.setAttribute('text-anchor', 'middle');
+									txt.setAttribute('fill', '#94a3b8');
+									txt.setAttribute('font-size', '13');
+									txt.setAttribute('font-weight', '600');
+									txt.textContent = '0';
+									svg.appendChild(txt);
+								}
+							}
+						} catch (err) {}
+					});
+				}
 
 				chart.draw(chartData, options);
 			},
@@ -872,8 +1274,16 @@ jQuery.fn.extend({
 			drawGeoChart: function(data) {
 				var chartData, options, chart;
 				var mainColor = (aiwpItemData.colorVariations && aiwpItemData.colorVariations[0]) ? aiwpItemData.colorVariations[0] : '#1d7cf7';
+				var isEmptyGeo = (!Array.isArray(data) || data.length <= 1);
 
-				chartData = google.visualization.arrayToDataTable(data);
+				if (isEmptyGeo) {
+					chartData = new google.visualization.DataTable();
+					chartData.addColumn('string', (data && data[0] && data[0][0]) ? String(data[0][0]) : 'Location');
+					chartData.addColumn('number', (data && data[0] && data[0][1]) ? String(data[0][1]) : 'Value');
+				} else {
+					chartData = google.visualization.arrayToDataTable(data);
+				}
+
 				options = {
 					backgroundColor: 'transparent',
 					datalessRegionColor: '#e2e8f0',
@@ -892,6 +1302,9 @@ jQuery.fn.extend({
 						colors: [tools.tintColor(mainColor, 0.78), mainColor]
 					}
 				};
+				if (isEmptyGeo) {
+					options.legend = 'none';
+				}
 				if (aiwpItemData.region) {
 					options.region = aiwpItemData.region;
 					options.displayMode = 'markers';
@@ -938,22 +1351,36 @@ jQuery.fn.extend({
 						width: '99%',
 						height: '90%'
 					},
-					vAxis: {
-						textPosition: 'in',
-						minValue: 0,
-						baselineColor: '#e2e8f0',
-						gridlines: {
-							color: '#f1f5f9',
-							count: 4
-						},
-						minorGridlines: {
-							count: 0
-						},
-						textStyle: {
-							color: '#64748b',
-							fontSize: 11
+					vAxis: (function() {
+						var allZero = true;
+						for (var ai = 1; ai < data.length; ai++) {
+							if ((parseFloat(data[ai][1]) || 0) > 0) {
+								allZero = false;
+								break;
+							}
 						}
-					},
+						var vOpts = {
+							textPosition: 'in',
+							minValue: 0,
+							viewWindow: { min: 0 },
+							baselineColor: '#e2e8f0',
+							gridlines: {
+								color: '#f1f5f9',
+								count: 4
+							},
+							minorGridlines: {
+								count: 0
+							},
+							textStyle: {
+								color: '#64748b',
+								fontSize: 11
+							}
+						};
+						if (allZero) {
+							vOpts.maxValue = format ? 100 : 4;
+						}
+						return vOpts;
+					})(),
 					hAxis: {
 						textPosition: 'none',
 						baselineColor: '#e2e8f0',
@@ -986,89 +1413,6 @@ jQuery.fn.extend({
 				jQuery("#aiwppagetime" + slug).text(data[6]);
 				jQuery("#aiwppageload" + slug).text(data[7]);
 				jQuery("#aiwpsessionduration" + slug).text(data[8]);
-			},
-
-			rtOnlyUniqueValues: function(value, index, self) {
-				return self.indexOf(value) === index;
-			},
-
-			rtCountSessions: function(rtData, searchValue, index) {
-				var count = 0, i = 0;
-
-				for (i = 0; i < rtData["rows"].length; i++) {
-					if (jQuery.inArray(searchValue, rtData["rows"][i]) > -1) {
-						count += parseInt(rtData["rows"][i][index]);
-					}
-				}
-				return count;
-			},
-
-			rtGenerateTooltip: function(rtData) {
-				var count = 0, table = "", i = 0;
-
-				for (i = 0; i < rtData.length; i++) {
-					count += parseInt(rtData[i].count);
-					table += "<tr><td class='aiwp-pgdetailsl'>" + tools.escape(rtData[i].value) + "</td><td class='aiwp-pgdetailsr'>" + tools.escape(rtData[i].count) + "</td></tr>";
-				}
-				;
-				if (count) {
-					return ("<table>" + table + "</table>");
-				} else {
-					return ("");
-				}
-			},
-
-			rtPageDetails: function(rtData, searchValue) {
-				var sant, pageTitle, pgStatsTable, i = 0, j = 0, sum = 0, newsum = 0, countrfr = 0, countkwd = 0, countdrt = 0, countscl = 0, countcpg = 0, tablerfr = "", tablekwd = "", tablescl = "", tablecpg = "", tabledrt = "";
-
-				rtData = rtData["rows"];
-
-				for (i = 0; i < rtData.length; i++) {
-
-					if (rtData[i][0] == searchValue) {
-						pageTitle = tools.escape(rtData[i][5]);
-
-						switch (rtData[i][3]) {
-
-							case "REFERRAL":
-								countrfr += parseInt(rtData[i][6]);
-								tablerfr += "<tr><td class='aiwp-pgdetailsl'>" + tools.escape(rtData[i][1]) + "</td><td class='aiwp-pgdetailsr'>" + tools.escape(rtData[i][6]) + "</td></tr>";
-								break;
-							case "ORGANIC":
-								countkwd += parseInt(rtData[i][6]);
-								tablekwd += "<tr><td class='aiwp-pgdetailsl'>" + tools.escape(rtData[i][2]) + "</td><td class='aiwp-pgdetailsr'>" + tools.escape(rtData[i][6]) + "</td></tr>";
-								break;
-							case "SOCIAL":
-								countscl += parseInt(rtData[i][6]);
-								tablescl += "<tr><td class='aiwp-pgdetailsl'>" + tools.escape(rtData[i][1]) + "</td><td class='aiwp-pgdetailsr'>" + tools.escape(rtData[i][6]) + "</td></tr>";
-								break;
-							case "CUSTOM":
-								countcpg += parseInt(rtData[i][6]);
-								tablecpg += "<tr><td class='aiwp-pgdetailsl'>" + tools.escape(rtData[i][1]) + "</td><td class='aiwp-pgdetailsr'>" + tools.escape(rtData[i][6]) + "</td></tr>";
-								break;
-							case "DIRECT":
-								countdrt += parseInt(rtData[i][6]);
-								break;
-						}
-					}
-				}
-
-				if (countrfr) {
-					tablerfr = "<table><tr><td>" + reports.i18n[0] + "(" + countrfr + ")</td></tr>" + tablerfr + "</table><br />";
-				}
-				if (countkwd) {
-					tablekwd = "<table><tr><td>" + reports.i18n[1] + "(" + countkwd + ")</td></tr>" + tablekwd + "</table><br />";
-				}
-				if (countscl) {
-					tablescl = "<table><tr><td>" + reports.i18n[2] + "(" + countscl + ")</td></tr>" + tablescl + "</table><br />";
-				}
-				if (countcpg) {
-					tablecpg = "<table><tr><td>" + reports.i18n[3] + "(" + countcpg + ")</td></tr>" + tablecpg + "</table><br />";
-				}
-				if (countdrt) {
-					tabledrt = "<table><tr><td>" + reports.i18n[4] + "(" + countdrt + ")</td></tr></table><br />";
-				}
-				return ("<p><center><strong>" + pageTitle + "</strong></center></p>" + tablerfr + tablekwd + tablescl + tablecpg + tabledrt);
 			},
 
 			rtRefresh: function(reqId) {
@@ -1107,12 +1451,6 @@ jQuery.fn.extend({
 			drawRealtimeGA4: function(rtData) {
 
 				var rtInfoRight, pgStatsTable, i, uScreenName, desktopCount = 0, mobileCount = 0, tabletCount = 0, screenName = [], uScreenNameStats = [];
-
-				jQuery(function() {
-					jQuery('#aiwp-widget *').tooltip({
-						tooltipClass: "aiwp"
-					});
-				});
 
 				if (tools.isNumeric(rtData) || typeof rtData === "undefined") {
 					rtData = [];
@@ -1181,10 +1519,10 @@ jQuery.fn.extend({
 					uScreenNameStats[i] = {
 						"screenName": rtData["rows"][i][0],
 						"count": rtData["rows"][i][1]
-					}
+					};
 				}
 				uScreenNameStats.sort(function(a, b) {
-					return b.count - a.count
+					return b.count - a.count;
 				});
 
 				pgStatsTable = "";
@@ -1239,8 +1577,8 @@ jQuery.fn.extend({
 						postData = {
 							action: 'aiwp_set_error',
 							response: response,
-							aiwp_security_set_error: aiwpItemData.security,
-						}
+							aiwp_security_set_error: aiwpItemData.security
+						};
 						jQuery.post(aiwpItemData.ajaxurl, postData);
 					}
 				}
@@ -1331,7 +1669,7 @@ jQuery.fn.extend({
 						from: from,
 						to: to,
 						filter: itemId
-					}
+					};
 				} else if (aiwpItemData.scope == 'front-item') {
 					postData = {
 						action: 'aiwp_frontend_item_reports',
@@ -1340,7 +1678,7 @@ jQuery.fn.extend({
 						to: to,
 						filter: aiwpItemData.filter,
 						filter_security: aiwpItemData.filterSecurity
-					}
+					};
 				} else {
 					postData = {
 						action: 'aiwp_backend_item_reports',
@@ -1348,7 +1686,7 @@ jQuery.fn.extend({
 						projectId: projectId,
 						from: from,
 						to: to
-					}
+					};
 				}
 				var currentReq = ++reports.requestId;
 				var dispatchChartCallback = function(handlerName, response, dataProp, i18nSlice) {
@@ -1391,34 +1729,37 @@ jQuery.fn.extend({
 						reports.rtRefresh(currentReq);
 					}, 40000);
 				} else {
-					var reqData;
+					aiwpEnsureGoogleCharts();
+					var runReportQuery = function(layoutType, handlerName, dataProp, i18nSlice) {
+						var cacheKey = tools.buildCacheKey(projectId, from, to, postData.query, postData.metric);
+						var cachedResp = tools.cacheGet(cacheKey);
+						if (cachedResp !== null) {
+							reports.ensureLayout(layoutType, true);
+							jQuery('#aiwp-status' + slug).html('');
+							dispatchChartCallback(handlerName, cachedResp, dataProp, i18nSlice);
+							return;
+						}
+						reports.ensureLayout(layoutType, false);
+						var reqData = jQuery.extend({}, postData);
+						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
+							if (currentReq !== reports.requestId) {
+								return;
+							}
+							tools.cacheSet(cacheKey, response, from, projectId);
+							dispatchChartCallback(handlerName, response, dataProp, i18nSlice);
+						}).fail(handleAjaxFail);
+					};
+
 					if (jQuery.inArray(query, ['referrers', 'contentpages', 'searches']) > -1) {
-						reports.ensureLayout('orgChartTableChart');
 						postData.query = 'channelGrouping,' + query;
 						postData.metric = swmetric;
-						reqData = jQuery.extend({}, postData);
-
-						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
-							if (currentReq !== reports.requestId) {
-								return;
-							}
-							dispatchChartCallback('orgChartTableChart', response, 'orgChartTableChartData', null);
-						}).fail(handleAjaxFail);
+						runReportQuery('orgChartTableChart', 'orgChartTableChart', 'orgChartTableChartData', null);
 					} else if (query == '404errors') {
-						reports.ensureLayout('tableChart');
 						postData.query = query;
 						postData.metric = swmetric;
-						reqData = jQuery.extend({}, postData);
-
-						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
-							if (currentReq !== reports.requestId) {
-								return;
-							}
-							dispatchChartCallback('tableChart', response, 'tableChartData', null);
-						}).fail(handleAjaxFail);
+						runReportQuery('tableChart', 'tableChart', 'tableChartData', null);
 					} else if (query == 'trafficdetails' || query == 'technologydetails') {
 						var pieLabels;
-						reports.ensureLayout('orgChartPieCharts');
 						if (query == 'trafficdetails') {
 							postData.query = 'channelGrouping,medium,visitorType,source,socialNetwork';
 							pieLabels = aiwpItemData.i18n.slice(0, 5);
@@ -1428,37 +1769,14 @@ jQuery.fn.extend({
 						}
 						reports.i18n = pieLabels;
 						postData.metric = swmetric;
-						reqData = jQuery.extend({}, postData);
-
-						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
-							if (currentReq !== reports.requestId) {
-								return;
-							}
-							dispatchChartCallback('orgChartPieCharts', response, 'orgChartPieChartsData', pieLabels);
-						}).fail(handleAjaxFail);
+						runReportQuery('orgChartPieCharts', 'orgChartPieCharts', 'orgChartPieChartsData', pieLabels);
 					} else if (query == 'locations') {
-						reports.ensureLayout('geoChartTableChart');
 						postData.query = query;
 						postData.metric = swmetric;
-						reqData = jQuery.extend({}, postData);
-
-						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
-							if (currentReq !== reports.requestId) {
-								return;
-							}
-							dispatchChartCallback('geoChartTableChart', response, 'geoChartTableChartData', null);
-						}).fail(handleAjaxFail);
+						runReportQuery('geoChartTableChart', 'geoChartTableChart', 'geoChartTableChartData', null);
 					} else {
-						reports.ensureLayout('areaChartBottomStats');
 						postData.query = query + ',bottomstats';
-						reqData = jQuery.extend({}, postData);
-
-						jQuery.post(aiwpItemData.ajaxurl, reqData, function(response) {
-							if (currentReq !== reports.requestId) {
-								return;
-							}
-							dispatchChartCallback('areaChartBottomStats', response, 'areaChartBottomStatsData', null);
-						}).fail(handleAjaxFail);
+						runReportQuery('areaChartBottomStats', 'areaChartBottomStats', 'areaChartBottomStatsData', null);
 					}
 				}
 
@@ -1497,7 +1815,7 @@ jQuery.fn.extend({
 					}
 				});
 			}
-		}
+		};
 
 		var $windowEl = this;
 
@@ -1564,6 +1882,13 @@ jQuery.fn.extend({
 
 		template.init();
 
+		if (aiwpItemData.scope === 'admin-widgets' && aiwpItemData.initialReport && Array.isArray(aiwpItemData.initialReport.data)) {
+			var initRep = aiwpItemData.initialReport;
+			var initCacheKey = tools.buildCacheKey(initRep.projectId, initRep.from, initRep.to, initRep.query, initRep.metric);
+			tools.cacheSet(initCacheKey, initRep.data, initRep.from, initRep.projectId);
+			aiwpItemData.initialReport = null;
+		}
+
 		reports.init();
 
 		jQuery('#aiwp-sel-view' + slug).off("change.aiwp").on("change.aiwp", function() {
@@ -1601,6 +1926,11 @@ function AIWPReportLoad() {
 	if (aiwpItemData.scope == 'admin-widgets') {
 		jQuery('#aiwp-window-1').aiwpItemReport(1);
 	} else {
+		var prefetchSelector = aiwpItemData.getSelector(aiwpItemData.scope);
+		jQuery(document).on("mouseenter.aiwpPrefetch focusin.aiwpPrefetch", prefetchSelector, function() {
+			jQuery(document).off("mouseenter.aiwpPrefetch focusin.aiwpPrefetch", prefetchSelector);
+			aiwpEnsureGoogleCharts();
+		});
 		if (aiwpItemData.scope == 'front-item') {
 			jQuery(document).on("click", aiwpItemData.getSelector(aiwpItemData.scope), function(e) {
 				e.preventDefault();

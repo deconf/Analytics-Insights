@@ -31,16 +31,17 @@ final class AIWP_Settings {
 					'ga_category_dimindex', 'ga_user_dimindex', 'ga_tag_dimindex',
 					'tm_author_var', 'tm_pubyear_var', 'tm_pubyearmonth_var',
 					'tm_category_var', 'tm_user_var', 'tm_tag_var',
-					'ga_user_samplerate', 'ga_anonymize_ip', 'ga_event_bouncerate',
+					'ga_user_samplerate', 'ga_event_bouncerate',
 					'ga_enhanced_links', 'ga_event_precision', 'ga_optout',
 					'ga_crossdomain_tracking', 'ga_crossdomain_list',
 					'ga_cookiedomain', 'ga_cookiename', 'ga_cookieexpires', 'ga_samesite',
-					'amp_tracking_analytics', 'optimize_tracking', 'optimize_pagehiding', 'optimize_containerid',
+					'amp_tracking_analytics', 'consent_mode', 'consent_url_passthrough',
+					'consent_ads_data_redaction', 'consent_regions',
 					'tm_optout', 'amp_tracking_tagmanager', 'amp_containerid', 'track_exclude',
 				),
 				'backend' => array(
-					'access_back', 'switch_profile', 'backend_item_reports', 'dashboard_widget',
-					'ga_realtime_pages', 'ga_target_geomap', 'maps_api_key', 'pagetitle_404',
+					'access_back', 'switch_profile', 'backend_item_reports', 'backend_item_post_types',
+					'dashboard_widget', 'ga_realtime_pages', 'ga_target_geomap', 'maps_api_key', 'pagetitle_404',
 				),
 				'frontend' => array(
 					'access_front', 'frontend_item_reports',
@@ -75,7 +76,6 @@ final class AIWP_Settings {
 			}
 			$new_options = $aiwp->config->validate_data( $filtered_input );
 			if ( 'tracking' == $who ) {
-				$options['ga_anonymize_ip'] = 0;
 				$options['ga_optout'] = 0;
 				$options['ga_event_tracking'] = 0;
 				$options['ga_enhanced_links'] = 0;
@@ -93,8 +93,8 @@ final class AIWP_Settings {
 				$options['amp_tracking_analytics'] = 0;
 				$options['amp_tracking_clientidapi'] = 0;
 				$options['amp_tracking_tagmanager'] = 0;
-				$options['optimize_pagehiding'] = 0;
-				$options['optimize_tracking'] = 0;
+				$options['consent_url_passthrough'] = 0;
+				$options['consent_ads_data_redaction'] = 0;
 				$options['trackingcode_infooter'] = 0;
 				if ( empty( $new_options['track_exclude'] ) ) {
 					$new_options['track_exclude'] = array();
@@ -103,6 +103,9 @@ final class AIWP_Settings {
 				$options['switch_profile'] = 0;
 				$options['backend_item_reports'] = 0;
 				$options['dashboard_widget'] = 0;
+				if ( empty( $new_options['backend_item_post_types'] ) ) {
+					$new_options['backend_item_post_types'] = array();
+				}
 				if ( empty( $new_options['access_back'] ) || ! in_array( 'administrator', (array) $new_options['access_back'], true ) ) {
 					$new_options['access_back'][] = 'administrator';
 				}
@@ -129,18 +132,29 @@ final class AIWP_Settings {
 				$network_settings = true;
 			}
 			$options = array_merge( $options, $new_options );
+			$options['cache_ver'] = time();
 			$aiwp->config->options = $options;
 			$aiwp->config->set_plugin_options( $network_settings );
 		}
 		return $options;
 	}
 
-	private static function navigation_tabs( $tabs ) {
-		echo '<h2 class="nav-tab-wrapper aiwp-tabs">';
+	private static function navigation_tabs( $tabs, $active_tab = '' ) {
+		if ( ! $active_tab || ! isset( $tabs[ $active_tab ] ) ) {
+			$tab_keys = array_keys( $tabs );
+			$active_tab = isset( $tab_keys[0] ) ? $tab_keys[0] : '';
+		}
+		echo '<input type="hidden" name="aiwp_active_tab" id="aiwp_active_tab" value="' . esc_attr( $active_tab ) . '">';
+		echo '<h2 class="nav-tab-wrapper aiwp-tabs" data-active-tab="' . esc_attr( $active_tab ) . '">';
 		foreach ( $tabs as $tab => $name ) {
-			echo "<a class='nav-tab' id='tab-" . esc_attr( $tab ) . "' href='#top#aiwp-" . esc_attr( $tab ) . "'>" . esc_html( $name ) . "</a>";
+			$active_class = ( $tab === $active_tab ) ? ' nav-tab-active' : '';
+			echo "<a class='nav-tab" . esc_attr( $active_class ) . "' id='tab-" . esc_attr( $tab ) . "' href='#top#aiwp-" . esc_attr( $tab ) . "'>" . esc_html( $name ) . "</a>";
 		}
 		echo '</h2>';
+	}
+
+	private static function tab_panel_style( $tab_slug, $active_tab ) {
+		return ( $tab_slug === $active_tab ) ? ' style="display:block;"' : ' style="display:none;"';
 	}
 
 	private static function html_stream_details( $webstream_info ) {
@@ -178,6 +192,65 @@ final class AIWP_Settings {
 		<?php
 	}
 
+	private static function html_stream_missing_callout( $options ) {
+		$is_net_mode = ( is_multisite() && ! empty( $options['network_mode'] ) );
+		$has_token   = ! empty( $options['token'] );
+		$cta_url     = '';
+		$btn_label   = '';
+
+		if ( $is_net_mode ) {
+			if ( current_user_can( 'manage_network_options' ) ) {
+				$cta_url = network_admin_url( 'admin.php?page=aiwp_settings' );
+				if ( ! $has_token ) {
+					$title     = __( 'Network Authorization Required', 'analytics-insights' );
+					$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin and assign a Web Data Stream to this site in Network Admin to activate tracking.', 'analytics-insights' );
+					$btn_label = __( 'Authorize in Network Admin', 'analytics-insights' );
+				} else {
+					$title     = __( 'Web Data Stream Not Assigned', 'analytics-insights' );
+					$desc      = __( 'Google Analytics 4 (gtag.js) is selected, but no Web Data Stream is assigned to this site yet. Select a stream in Network Admin to activate tracking.', 'analytics-insights' );
+					$btn_label = __( 'Assign Stream in Network Admin', 'analytics-insights' );
+				}
+			} else {
+				$title = __( 'Web Data Stream Not Assigned', 'analytics-insights' );
+				$desc  = __( 'Google Analytics 4 (gtag.js) is selected, but no Web Data Stream has been assigned to this site yet. Please contact your Network Administrator.', 'analytics-insights' );
+			}
+		} else {
+			$cta_url = admin_url( 'admin.php?page=aiwp_settings#aiwp_auth' );
+			if ( ! $has_token ) {
+				$title     = __( 'Plugin Authorization Required', 'analytics-insights' );
+				$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin to activate automatic tracking on your site.', 'analytics-insights' );
+				$btn_label = __( 'Authorize Plugin', 'analytics-insights' );
+			} else {
+				$title     = __( 'Web Data Stream Required', 'analytics-insights' );
+				$desc      = __( 'The plugin is authorized, but no GA4 Web Data Stream is selected yet. Choose a Web Data Stream in General Settings to activate tracking.', 'analytics-insights' );
+				$btn_label = __( 'Select Web Data Stream', 'analytics-insights' );
+			}
+		}
+		?>
+		<div class="aiwp-stream-callout">
+					<div class="aiwp-stream-callout-head">
+						<span class="aiwp-stream-callout-icon" aria-hidden="true">
+							<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M10 6.25V10.4M10 13.55H10.008M18 10C18 14.4183 14.4183 18 10 18C5.58172 18 2 14.4183 2 10C2 5.58172 5.58172 2 10 2C14.4183 2 18 5.58172 18 10Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</span>
+						<strong class="aiwp-stream-callout-title"><?php echo esc_html( $title ); ?></strong>
+					</div>
+					<p class="aiwp-stream-callout-desc"><?php echo esc_html( $desc ); ?></p>
+					<?php if ( '' !== $cta_url ) : ?>
+						<div class="aiwp-stream-callout-actions">
+							<a class="button button-primary aiwp-stream-callout-btn" href="<?php echo esc_url( $cta_url ); ?>">
+								<span><?php echo esc_html( $btn_label ); ?></span>
+								<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+									<path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+								</svg>
+							</a>
+						</div>
+					<?php endif; ?>
+				</div>
+		<?php
+	}
+
 	private static function html_role_chips( $field_name, $selected_roles, $lock_admin = false ) {
 		$wp_roles = new WP_Roles();
 		$selected_roles = is_array( $selected_roles ) ? $selected_roles : array();
@@ -196,6 +269,61 @@ final class AIWP_Settings {
 			}
 		}
 		echo '</div>';
+	}
+
+	private static function html_post_type_chips( $field_name, $selected_types ) {
+		$selected_types = is_array( $selected_types ) ? $selected_types : array( 'post', 'page' );
+		$post_types = get_post_types( array( 'public' => true ), 'objects' );
+		echo '<div class="aiwp-roles-grid">';
+		if ( is_array( $post_types ) ) {
+			foreach ( $post_types as $pt_slug => $pt_obj ) {
+				if ( 'attachment' === $pt_slug ) {
+					continue;
+				}
+				$pt_label = ( is_object( $pt_obj ) && isset( $pt_obj->labels->name ) && $pt_obj->labels->name ) ? $pt_obj->labels->name : $pt_slug;
+				$is_checked = in_array( $pt_slug, $selected_types, true );
+				$chip_classes = 'aiwp-role-chip' . ( $is_checked ? ' is-checked' : '' );
+				?>
+				<label class="<?php echo esc_attr( $chip_classes ); ?>">
+					<input type="checkbox" name="<?php echo esc_attr( $field_name ); ?>[]" value="<?php echo esc_attr( $pt_slug ); ?>" <?php checked( $is_checked, true ); ?> />
+					<span><?php echo esc_html( $pt_label ); ?></span>
+				</label>
+				<?php
+			}
+		}
+		echo '</div>';
+	}
+
+	private static function html_consent_mode_section( $options ) {
+		$cm_mode = isset( $options['consent_mode'] ) ? $options['consent_mode'] : 'disabled';
+		$cm_pass = ! empty( $options['consent_url_passthrough'] ) ? 1 : 0;
+		$cm_redact = ! empty( $options['consent_ads_data_redaction'] ) ? 1 : 0;
+		$cm_regions = isset( $options['consent_regions'] ) ? $options['consent_regions'] : '';
+		self::html_section_delimiter( __( 'Google Consent Mode v2', 'analytics-insights' ), true );
+		?>
+		<tr>
+			<td class="aiwp-settings-title">
+				<label for="consent_mode"><?php esc_html_e( 'Consent Mode:', 'analytics-insights' ); ?></label>
+			</td>
+			<td>
+				<select id="consent_mode" name="options[consent_mode]">
+					<option value="disabled" <?php selected( $cm_mode, 'disabled' ); ?>><?php esc_html_e( 'Disabled', 'analytics-insights' ); ?></option>
+					<option value="advanced" <?php selected( $cm_mode, 'advanced' ); ?>><?php esc_html_e( 'Advanced (Default Denied — cookieless pings until consent)', 'analytics-insights' ); ?></option>
+					<option value="basic" <?php selected( $cm_mode, 'basic' ); ?>><?php esc_html_e( 'Basic (Default Denied — load script only after consent)', 'analytics-insights' ); ?></option>
+				</select>
+			</td>
+		</tr>
+		<tr>
+			<td class="aiwp-settings-title">
+				<label for="consent_regions"><?php esc_html_e( 'Target Regions:', 'analytics-insights' ); ?></label>
+			</td>
+			<td>
+				<input type="text" id="consent_regions" name="options[consent_regions]" value="<?php echo esc_attr( $cm_regions ); ?>" size="40" placeholder="<?php esc_attr_e( 'e.g. EEA, GB, CH (leave blank for all visitors)', 'analytics-insights' ); ?>">
+			</td>
+		</tr>
+		<?php
+		self::html_switch_button( 'options[consent_url_passthrough]', 1, 'consent_url_passthrough', $cm_pass, __( 'enable URL passthrough for cookieless attribution', 'analytics-insights' ) );
+		self::html_switch_button( 'options[consent_ads_data_redaction]', 1, 'consent_ads_data_redaction', $cm_redact, __( 'redact ads data when ad_storage is denied', 'analytics-insights' ) );
 	}
 
 	private static function html_form_begin( $text, $action, $message ) {
@@ -374,7 +502,15 @@ final class AIWP_Settings {
 		</td>
 	</tr>
  <?php self::html_switch_button('options[switch_profile]', 1, 'switch_profile', $options['switch_profile'], __( "enable Switch Property functionality", 'analytics-insights') ); ?>
- <?php self::html_switch_button('options[backend_item_reports]', 1, 'backend_item_reports', $options['backend_item_reports'], __( "enable reports on Posts List and Pages List", 'analytics-insights') ); ?>
+ <?php self::html_switch_button('options[backend_item_reports]', 1, 'backend_item_reports', $options['backend_item_reports'], __( "enable per-item reports on Posts, Pages and Custom Post Types", 'analytics-insights') ); ?>
+	<tr>
+		<td class="roles aiwp-settings-title">
+			<label><?php esc_html_e( 'Item Report Post Types:', 'analytics-insights' ); ?></label>
+		</td>
+		<td class="aiwp-settings-roles">
+			<?php self::html_post_type_chips( 'options[backend_item_post_types]', isset( $options['backend_item_post_types'] ) ? $options['backend_item_post_types'] : array( 'post', 'page' ) ); ?>
+		</td>
+	</tr>
  <?php self::html_switch_button('options[dashboard_widget]', 1, 'dashboard_widget', $options['dashboard_widget'], __( "enable the main Dashboard Widget", 'analytics-insights') ); ?>
  <?php self::html_section_delimiter(__( "Real-Time Settings", 'analytics-insights' )); ?>
 	<tr>
@@ -450,10 +586,18 @@ final class AIWP_Settings {
 		} else {
 			$tabs = array( 'basic' => __( "Basic Settings", 'analytics-insights' ) );
 		}
+		$active_tab = 'basic';
+		if ( isset( $_POST['aiwp_active_tab'] ) ) {
+			$posted_tab = sanitize_key( wp_unslash( $_POST['aiwp_active_tab'] ) );
+			if ( isset( $tabs[ $posted_tab ] ) ) {
+				$active_tab = $posted_tab;
+			}
+		}
+		$tracking_action = admin_url( 'admin.php?page=aiwp_tracking_settings' ) . '#top#aiwp-' . $active_tab;
 		?>
-<?php self::html_form_begin( __( "Google Analytics Tracking Code", 'analytics-insights' ), admin_url( 'admin.php?page=aiwp_tracking_settings' ), $message ); ?>
-<?php self::navigation_tabs( $tabs ); ?>
-<div id="aiwp-basic">
+<?php self::html_form_begin( __( "Google Analytics Tracking Code", 'analytics-insights' ), $tracking_action, $message ); ?>
+<?php self::navigation_tabs( $tabs, $active_tab ); ?>
+<div id="aiwp-basic"<?php echo self::tab_panel_style( 'basic', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Tracking Settings", 'analytics-insights' ), false); ?>
 		<tr>
@@ -462,21 +606,25 @@ final class AIWP_Settings {
 			</td>
 			<td>
 				<select id="tracking_type" name="options[tracking_type]" onchange="this.form.submit()">
-					<?php if ( $aiwp->config->options['webstream_jail'] ) : ?>
-					 <option value="ga4tracking" <?php selected( $options['tracking_type'], 'ga4tracking' ); ?>><?php _e("Google Analytics 4", 'analytics-insights');?></option>
-					<?php endif; ?>
-					<option value="tagmanager" <?php selected( $options['tracking_type'], 'tagmanager' ); ?>><?php _e("Tag Manager", 'analytics-insights');?></option>
-					<option value="disabled" <?php selected( $options['tracking_type'], 'disabled' ); ?>><?php _e("Disabled", 'analytics-insights');?></option>
+					<option value="ga4tracking" <?php selected( $options['tracking_type'], 'ga4tracking' ); ?>><?php _e( "Google Analytics 4", 'analytics-insights' ); ?></option>
+					<option value="tagmanager" <?php selected( $options['tracking_type'], 'tagmanager' ); ?>><?php _e( "Tag Manager", 'analytics-insights' ); ?></option>
+					<option value="disabled" <?php selected( $options['tracking_type'], 'disabled' ); ?>><?php _e( "Disabled", 'analytics-insights' ); ?></option>
 				</select>
 			</td>
 		</tr>
 	 <?php if ( 'ga4tracking' == $options['tracking_type'] ) : ?>
+		<?php
+		$webstream_info = ( ! empty( $aiwp->config->options['webstream_jail'] ) && ! empty( $aiwp->config->options['ga4_webstreams_list'] ) )
+			? AIWP_Tools::get_selected_profile( $aiwp->config->options['ga4_webstreams_list'], $aiwp->config->options['webstream_jail'] )
+			: false;
+		?>
 		<tr>
 			<td class="aiwp-settings-title"></td>
 			<td>
-			<?php if ( 'ga4tracking' == $options['tracking_type'] && $aiwp->config->options['webstream_jail'] ) : ?>
-				<?php $webstream_info = AIWP_Tools::get_selected_profile( $aiwp->config->options['ga4_webstreams_list'], $aiwp->config->options['webstream_jail'] ); ?>
+			<?php if ( is_array( $webstream_info ) && ! empty( $webstream_info ) ) : ?>
 				<?php self::html_stream_details( $webstream_info ); ?>
+			<?php else : ?>
+				<?php self::html_stream_missing_callout( $options ); ?>
 			<?php endif; ?>
 			</td>
 		</tr>
@@ -503,7 +651,7 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-events">
+<div id="aiwp-events"<?php echo self::tab_panel_style( 'events', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Events Tracking", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[ga_event_tracking]', 1, 'ga_event_tracking', $options['ga_event_tracking'], __( "track downloads, mailto, telephone and outbound links", 'analytics-insights') ); ?>
@@ -540,7 +688,7 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-custom">
+<div id="aiwp-custom"<?php echo self::tab_panel_style( 'custom', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Custom Dimensions", 'analytics-insights' ), false); ?>
 		<?php $dimprefix = 'ga4tracking' == $options['tracking_type'] ? 'aiwp_dim_' : 'dimension' ?>
@@ -618,7 +766,7 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-tmdatalayervars">
+<div id="aiwp-tmdatalayervars"<?php echo self::tab_panel_style( 'tmdatalayervars', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 							 <?php self::html_section_delimiter(__( "Main Variables", 'analytics-insights' ), false); ?>
 	 <tr>
@@ -689,7 +837,7 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-advanced">
+<div id="aiwp-advanced"<?php echo self::tab_panel_style( 'advanced', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 			<?php self::html_section_delimiter(__( "Advanced Tracking", 'analytics-insights' ), false); ?>
 		<tr>
@@ -701,7 +849,11 @@ final class AIWP_Settings {
 				%
 			</td>
 		</tr>
-		<?php self::html_switch_button('options[ga_anonymize_ip]', 1, 'ga_anonymize_ip', $options['ga_anonymize_ip'], __( "anonymize IPs while tracking", 'analytics-insights') ); ?>
+		<tr>
+			<td colspan="2" class="aiwp-settings-info">
+				<?php esc_html_e( 'Note: IP address anonymization is built into Google Analytics 4 and active automatically.', 'analytics-insights' ); ?>
+			</td>
+		</tr>
 		<?php self::html_switch_button('options[ga_event_bouncerate]', 1, 'ga_event_bouncerate', $options['ga_event_bouncerate'], __( "exclude events from bounce-rate and time on page calculation", 'analytics-insights') ); ?>
 		<?php self::html_switch_button('options[ga_enhanced_links]', 1, 'ga_enhanced_links', $options['ga_enhanced_links'], __( "enable enhanced link attribution", 'analytics-insights') ); ?>
 		<?php self::html_switch_button('options[ga_event_precision]', 1, 'ga_event_precision', $options['ga_event_precision'], __( "use hitCallback to increase event tracking accuracy", 'analytics-insights') ); ?>
@@ -755,32 +907,27 @@ final class AIWP_Settings {
 				</select>
 			</td>
 		</tr>
+		<?php if ( 'ga4tracking' == $options['tracking_type'] ) : ?>
+			<?php self::html_consent_mode_section( $options ); ?>
+		<?php endif; ?>
 	</table>
 </div>
-<div id="aiwp-integration">
+<div id="aiwp-integration"<?php echo self::tab_panel_style( 'integration', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Accelerated Mobile Pages (AMP)", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[amp_tracking_analytics]', 1, 'amp_tracking_analytics', $options['amp_tracking_analytics'], __( "enable tracking for Accelerated Mobile Pages (AMP)", 'analytics-insights') ); ?>
-		<?php self::html_section_delimiter(__( "Optimize", 'analytics-insights' ), false); ?>
-		<?php self::html_switch_button('options[optimize_tracking]', 1, 'optimize_tracking', $options['optimize_tracking'], __( "enable Optimize tracking", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[optimize_pagehiding]', 1, 'optimize_pagehiding', $options['optimize_pagehiding'], __( "enable Page Hiding support", 'analytics-insights') ); ?>
-		<tr>
-			<td class="aiwp-settings-title">
-				<label for="optimize_containerid"><?php _e("Container ID:", 'analytics-insights' ); ?></label>
-			</td>
-			<td>
-				<input type="text" id="optimize_containerid" name="options[optimize_containerid]" value="<?php echo esc_attr($options['optimize_containerid']); ?>" size="15">
-			</td>
-		</tr>
 	</table>
 </div>
-<div id="aiwp-tmadvanced">
+<div id="aiwp-tmadvanced"<?php echo self::tab_panel_style( 'tmadvanced', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Advanced Tracking", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[tm_optout]', 1, 'tm_optout', $options['tm_optout'], __( "enable support for user opt-out", 'analytics-insights') ); ?>
+		<?php if ( 'tagmanager' == $options['tracking_type'] ) : ?>
+			<?php self::html_consent_mode_section( $options ); ?>
+		<?php endif; ?>
 	</table>
 </div>
-<div id="aiwp-tmintegration">
+<div id="aiwp-tmintegration"<?php echo self::tab_panel_style( 'tmintegration', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
  	<?php self::html_section_delimiter(__( "Accelerated Mobile Pages (AMP)", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[amp_tracking_tagmanager]', 1, 'amp_tracking_tagmanager', $options['amp_tracking_tagmanager'], __( "enable tracking for Accelerated Mobile Pages (AMP)", 'analytics-insights') ); ?>
@@ -794,7 +941,7 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-exclude">
+<div id="aiwp-exclude"<?php echo self::tab_panel_style( 'exclude', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Exclude Tracking", 'analytics-insights' ), false); ?>
 		<tr>
@@ -825,10 +972,11 @@ final class AIWP_Settings {
 		$anonim = AIWP_Tools::anonymize_options( $aiwp->config->options );
 		$debug_action = is_network_admin() ? network_admin_url( 'admin.php?page=aiwp_errors_debugging' ) : admin_url( 'admin.php?page=aiwp_errors_debugging' );
 		?>
-<?php self::html_form_begin( __( "Google Analytics Errors & Debugging", 'analytics-insights' ), $debug_action, $message ); ?>
 <?php $tabs = array( 'errors' => __( "Errors & Details", 'analytics-insights' ), 'config' => __( "Plugin Settings", 'analytics-insights' ), 'sysinfo' => __( "System", 'analytics-insights' ) ); ?>
-<?php self::navigation_tabs( $tabs ); ?>
-<div id="aiwp-errors">
+<?php $active_tab = 'errors'; ?>
+<?php self::html_form_begin( __( "Google Analytics Errors & Debugging", 'analytics-insights' ), $debug_action, $message ); ?>
+<?php self::navigation_tabs( $tabs, $active_tab ); ?>
+<div id="aiwp-errors"<?php echo self::tab_panel_style( 'errors', $active_tab ); ?>>
 	<table class="aiwp-settings-logdata">
 		<?php self::html_section_delimiter(__( "Detected Errors", 'analytics-insights' ), false, false); ?>
 		<tr>
@@ -865,8 +1013,8 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-config">
-	<table class="aiwp-settings-options">
+<div id="aiwp-config"<?php echo self::tab_panel_style( 'config', $active_tab ); ?>>
+	<table class="aiwp-settings-logdata">
 		<?php self::html_section_delimiter(__( "Plugin Configuration", 'analytics-insights' ), false, false); ?>
 		<tr>
 			<td>
@@ -875,8 +1023,8 @@ final class AIWP_Settings {
 		</tr>
 	</table>
 </div>
-<div id="aiwp-sysinfo">
-	<table class="aiwp-settings-options">
+<div id="aiwp-sysinfo"<?php echo self::tab_panel_style( 'sysinfo', $active_tab ); ?>>
+	<table class="aiwp-settings-logdata">
 		<?php self::html_section_delimiter(__( "System Information", 'analytics-insights' ), false, false); ?>
 		<tr>
 			<td>
@@ -919,6 +1067,7 @@ final class AIWP_Settings {
 				$token = $aiwp->gapi_controller->authenticate( $aiwp_access_code );
 				if ( is_array( $token ) && ! empty( $token['access_token'] ) ) {
 					$aiwp->config->options['token'] = $token;
+					$aiwp->config->options['cache_ver'] = time();
 					$aiwp->config->set_plugin_options();
 					$options = $aiwp->config->options;
 					$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Plugin authorization succeeded.", 'analytics-insights' ) . "</p></div>";
@@ -943,6 +1092,9 @@ final class AIWP_Settings {
 		if ( isset( $_POST['Clear'] ) ) {
 			if ( isset( $_POST['aiwp_security'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['aiwp_security'] ) ), 'aiwp_form' ) ) {
 				AIWP_Tools::clear_cache();
+				$aiwp->config->options['cache_ver'] = time();
+				$aiwp->config->set_plugin_options();
+				$options = $aiwp->config->options;
 				$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Cleared Cache.", 'analytics-insights' ) . "</p></div>";
 			} else {
 				$message = "<div class='aiwp-notice aiwp-notice-error' id='aiwp-autodismiss'><p>" . __( "You do not have sufficient permissions to access this page.", 'analytics-insights' ) . "</p></div>";
@@ -950,6 +1102,7 @@ final class AIWP_Settings {
 		}
 		if ( isset( $_POST['Reset'] ) ) {
 			if ( empty( $options['network_mode'] ) && isset( $_POST['aiwp_security'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['aiwp_security'] ) ), 'aiwp_form' ) ) {
+				$aiwp->config->options['cache_ver'] = time();
 				$aiwp->gapi_controller->reset_token( true, true );
 				AIWP_Tools::clear_cache();
 				$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Token Reseted and Revoked.", 'analytics-insights' ) . "</p></div>";
@@ -982,6 +1135,7 @@ final class AIWP_Settings {
 				} else {
 					$aiwp->config->options['ga4_webstreams_list'] = array( $lock_property );
 				}
+				$aiwp->config->options['cache_ver'] = time();
 				$aiwp->config->set_plugin_options();
 				$options = $aiwp->config->options;
 			} else {
@@ -1101,7 +1255,7 @@ final class AIWP_Settings {
 	<?php if ( $options['network_mode'] ) : ?>
 		<button type="button" class="button button-primary" disabled="disabled"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></button>
 	<?php else : ?>
-		<a class="button button-primary" href="<?php echo esc_url( $auth ); ?>"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></a>
+		<a  id="aiwp_auth" class="button button-primary" href="<?php echo esc_url( $auth ); ?>"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></a>
 	<?php endif; ?>
 	<button type="submit" name="Clear" formnovalidate="formnovalidate" class="button button-secondary"><?php esc_html_e( 'Clear Cache', 'analytics-insights' ); ?></button>
 </div>
@@ -1143,6 +1297,7 @@ final class AIWP_Settings {
 				$token = $aiwp->gapi_controller->authenticate( $aiwp_access_code );
 				if ( is_array( $token ) && ! empty( $token['access_token'] ) ) {
 					$aiwp->config->options['token'] = $token;
+					$aiwp->config->options['cache_ver'] = time();
 					$aiwp->config->set_plugin_options( true );
 					$options = $aiwp->config->options;
 					$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Plugin authorization succeeded.", 'analytics-insights' ) . "</p></div>";
@@ -1179,6 +1334,7 @@ final class AIWP_Settings {
 						$aiwp->config->options['ga4_webstreams_list'] = $webstreams;
 					}
 				}
+				$aiwp->config->options['cache_ver'] = time();
 				$aiwp->config->set_plugin_options( true );
 				$options = $aiwp->config->options;
 				$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Properties refreshed.", 'analytics-insights' ) . "</p></div>";
@@ -1189,6 +1345,9 @@ final class AIWP_Settings {
 		if ( isset( $_POST['Clear'] ) ) {
 			if ( isset( $_POST['aiwp_security'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['aiwp_security'] ) ), 'aiwp_form' ) ) {
 				AIWP_Tools::clear_cache();
+				$aiwp->config->options['cache_ver'] = time();
+				$aiwp->config->set_plugin_options( true );
+				$options = $aiwp->config->options;
 				$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Cleared Cache.", 'analytics-insights' ) . "</p></div>";
 			} else {
 				$message = "<div class='aiwp-notice aiwp-notice-error' id='aiwp-autodismiss'><p>" . __( "You do not have sufficient permissions to access this page.", 'analytics-insights' ) . "</p></div>";
@@ -1196,6 +1355,7 @@ final class AIWP_Settings {
 		}
 		if ( isset( $_POST['Reset'] ) ) {
 			if ( isset( $_POST['aiwp_security'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['aiwp_security'] ) ), 'aiwp_form' ) ) {
+				$aiwp->config->options['cache_ver'] = time();
 				$aiwp->gapi_controller->reset_token( true, true );
 				AIWP_Tools::clear_cache();
 				$message = "<div class='aiwp-notice aiwp-notice-success' id='aiwp-autodismiss'><p>" . __( "Token Reseted and Revoked.", 'analytics-insights' ) . "</p></div>";

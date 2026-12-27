@@ -73,9 +73,18 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 
 	class AIWP_Tools {
 
+		private static $country_codes = null;
+
+		private static $cache_memo = array();
+
+		private static $crypto_keys = null;
+
 		public static function get_countrycodes() {
-			include 'iso3166.php';
-			return $country_codes;
+			if ( null === self::$country_codes ) {
+				include 'iso3166.php';
+				self::$country_codes = $country_codes;
+			}
+			return self::$country_codes;
 		}
 
 		public static function guess_default_domain( $profiles, $index = 3 ) {
@@ -286,88 +295,185 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 * @param number $expiration
 		 */
 		public static function set_cache( $name, $value, $expiration = 0 ) {
+			$ttl = $expiration ? (int) $expiration : 7 * 24 * 3600;
+			$envelope = array(
+				'__aiwp_exp' => time() + $ttl,
+				'__aiwp_val' => $value,
+			);
+			self::$cache_memo[ $name ] = $envelope;
 			$opt_name = '_aiwp_cache_' . $name;
-			if ( ! add_option( $opt_name, $value, '', 'no' ) ) {
-				update_option( $opt_name, $value, 'no' );
-			}
-			$timeout_val = $expiration ? time() + (int) $expiration : time() + 7 * 24 * 3600;
-			$timeout_name = '_aiwp_cache_timeout_' . $name;
-			if ( ! add_option( $timeout_name, $timeout_val, '', 'no' ) ) {
-				update_option( $timeout_name, $timeout_val, 'no' );
+			if ( ! add_option( $opt_name, $envelope, '', 'no' ) ) {
+				update_option( $opt_name, $envelope, 'no' );
 			}
 		}
 
 		/**
 		 * Cache Helper function. I don't use transients because cleanup plugins can break their functionality
 		 * @param string $name
-		 * @param mixed $value
-		 * @param number $expiration
 		 */
 		public static function delete_cache( $name ) {
+			unset( self::$cache_memo[ $name ] );
 			delete_option( '_aiwp_cache_' . $name );
 			delete_option( '_aiwp_cache_timeout_' . $name );
 		}
 
 		/**
-		 * Cache Helper function. I don't use transients because cleanup plugins can break their functionality
+		 * Cache Helper function with single-row lookup, in-request memoization, and stale-while-revalidate grace
 		 * @param string $name
-		 * @param mixed $value
-		 * @param number $expiration
+		 * @param int    $stale_grace
+		 * @return mixed
 		 */
-		public static function get_cache( $name ) {
-			$value = get_option( '_aiwp_cache_' . $name );
-			$expires = get_option( '_aiwp_cache_timeout_' . $name );
-			if ( false === $value || ! isset( $value ) || ! isset( $expires ) ) {
+		public static function get_cache( $name, $stale_grace = 0 ) {
+			if ( array_key_exists( $name, self::$cache_memo ) ) {
+				$raw = self::$cache_memo[ $name ];
+			} else {
+				$raw = get_option( '_aiwp_cache_' . $name );
+				self::$cache_memo[ $name ] = $raw;
+			}
+			if ( false === $raw || ! isset( $raw ) ) {
 				return false;
 			}
-			if ( $expires < time() ) {
+			$now = time();
+			if ( is_array( $raw ) && array_key_exists( '__aiwp_exp', $raw ) && array_key_exists( '__aiwp_val', $raw ) ) {
+				$expires = (int) $raw['__aiwp_exp'];
+				if ( $expires >= $now ) {
+					return $raw['__aiwp_val'];
+				}
+				if ( $stale_grace > 0 && ( $expires + (int) $stale_grace ) >= $now ) {
+					return $raw['__aiwp_val'];
+				}
+				if ( ( $expires + 120 ) < $now ) {
+					unset( self::$cache_memo[ $name ] );
+					delete_option( '_aiwp_cache_' . $name );
+				}
+				return false;
+			}
+			// Backward compatibility for legacy 2-row cache entries
+			$expires = get_option( '_aiwp_cache_timeout_' . $name );
+			if ( false === $expires || (int) $expires < $now ) {
+				unset( self::$cache_memo[ $name ] );
 				delete_option( '_aiwp_cache_' . $name );
 				delete_option( '_aiwp_cache_timeout_' . $name );
 				return false;
-			} else {
-				return $value;
 			}
+			return $raw;
+		}
+
+		/**
+		 * Acquires a short-lived atomic lock to prevent OAuth and GA4 API cache stampedes
+		 * @param string $name
+		 * @param int    $ttl
+		 * @return bool
+		 */
+		public static function acquire_lock( $name, $ttl = 15 ) {
+			$lock_key = '_aiwp_lock_' . sanitize_key( $name );
+			$now = time();
+			if ( add_option( $lock_key, $now + (int) $ttl, '', 'no' ) ) {
+				return true;
+			}
+			$existing = (int) get_option( $lock_key );
+			if ( $existing && $existing < $now ) {
+				delete_option( $lock_key );
+				return add_option( $lock_key, $now + (int) $ttl, '', 'no' );
+			}
+			return false;
+		}
+
+		/**
+		 * Releases an atomic lock
+		 * @param string $name
+		 */
+		public static function release_lock( $name ) {
+			delete_option( '_aiwp_lock_' . sanitize_key( $name ) );
 		}
 
 		/**
 		 * Cache Helper function. I don't use transients because cleanup plugins can break their functionality
 		 */
+		public static function get_cache_ver() {
+			$aiwp = AIWP();
+			$cver = ( isset( $aiwp->config->options['cache_ver'] ) && (int) $aiwp->config->options['cache_ver'] > 0 ) ? (int) $aiwp->config->options['cache_ver'] : 1;
+			return AIWP_CURRENT_VERSION . '_' . $cver;
+		}
+
+		public static function get_time_shift( $profile_id = '' ) {
+			$aiwp = AIWP();
+			if ( '' === $profile_id && ! empty( $aiwp->config->options['webstream_jail'] ) ) {
+				$profile_id = $aiwp->config->options['webstream_jail'];
+			}
+			if ( $profile_id && ! empty( $aiwp->config->options['ga4_webstreams_list'] ) ) {
+				$profile_info = self::get_selected_profile( $aiwp->config->options['ga4_webstreams_list'], $profile_id );
+				if ( is_array( $profile_info ) && isset( $profile_info[4] ) ) {
+					return (int) $profile_info[4];
+				}
+			}
+			return (int) current_time( 'timestamp' ) - time();
+		}
+
 		public static function clear_cache() {
 			global $wpdb;
+			self::$cache_memo = array();
 			$cache_prefix = self::esc_like( '_aiwp_cache_' ) . '%';
 			$site_cache_prefix = self::esc_like( '_site_aiwp_cache_' ) . '%';
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix ) );
+			$lock_prefix = self::esc_like( '_aiwp_lock_' ) . '%';
+			if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
+				$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix, $lock_prefix ) );
+				if ( ! empty( $names ) ) {
+					$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix, $lock_prefix ) );
+					foreach ( $names as $opt_name ) {
+						wp_cache_delete( $opt_name, 'options' );
+					}
+				}
+			} else {
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $cache_prefix, $site_cache_prefix, $lock_prefix ) );
+			}
+			wp_cache_delete( 'notoptions', 'options' );
 		}
 
 		public static function delete_expired_cache() {
 			global $wpdb;
-			if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
-				return;
-			}
+			$now = time();
 			$cache_like = self::esc_like( '_aiwp_cache_' ) . '%';
 			$timeout_like = self::esc_like( '_aiwp_cache_timeout_' ) . '%';
 			$site_cache_like = self::esc_like( '_site_aiwp_cache_' ) . '%';
 			$site_timeout_like = self::esc_like( '_site_aiwp_cache_timeout_' ) . '%';
+			$lock_like = self::esc_like( '_aiwp_lock_' ) . '%';
 
+			// Purge expired concurrency locks
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %d", $lock_like, $now ) );
+
+			// Purge expired single-row cache envelopes (reading only the 64-byte header per row)
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, LEFT( option_value, 64 ) AS head FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT LIKE %s LIMIT 1000", $cache_like, $timeout_like ) );
+			if ( is_array( $rows ) ) {
+				foreach ( $rows as $row ) {
+					if ( isset( $row->head, $row->option_name ) && preg_match( '/"__aiwp_exp";i:([0-9]+);/', $row->head, $matches ) ) {
+						if ( (int) $matches[1] < $now ) {
+							delete_option( $row->option_name );
+						}
+					}
+				}
+			}
+
+			// Purge any legacy 2-row cache entries
 			$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
 				WHERE a.option_name LIKE %s
 				AND a.option_name NOT LIKE %s
 				AND b.option_name = CONCAT( '_aiwp_cache_timeout_', SUBSTRING( a.option_name, 13 ) )
-				AND b.option_value < %d", $cache_like, $timeout_like, time() ) );
+				AND b.option_value < %d", $cache_like, $timeout_like, $now ) );
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %d", $timeout_like, $now ) );
+
 			if ( ! is_multisite() ) {
-				// Single site stores site transients in the options table.
 				$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
 					WHERE a.option_name LIKE %s
 					AND a.option_name NOT LIKE %s
 					AND b.option_name = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.option_name, 18 ) )
-					AND b.option_value < %d", $site_cache_like, $site_timeout_like, time() ) );
+					AND b.option_value < %d", $site_cache_like, $site_timeout_like, $now ) );
 			} elseif ( is_multisite() && is_main_site() && ( ! function_exists( 'is_main_network' ) || is_main_network() ) ) {
-				// Multisite stores site transients in the sitemeta table.
 				$wpdb->query( $wpdb->prepare( "DELETE a, b FROM {$wpdb->sitemeta} a, {$wpdb->sitemeta} b
 					WHERE a.meta_key LIKE %s
 					AND a.meta_key NOT LIKE %s
 					AND b.meta_key = CONCAT( '_site_aiwp_cache_timeout_', SUBSTRING( a.meta_key, 18 ) )
-					AND b.meta_value < %d", $site_cache_like, $site_timeout_like, time() ) );
+					AND b.meta_value < %d", $site_cache_like, $site_timeout_like, $now ) );
 			}
 		}
 
@@ -403,8 +509,15 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 * @return boolean - If template file was found
 		 **/
 		public static function load_view( $path, $data = array(), $globalsitetag = 0 ) {
-			if ( file_exists( AIWP_DIR . $path ) ) {
-				require ( AIWP_DIR . $path );
+			if ( ! is_string( $path ) || '' === $path || false !== strpos( $path, '..' ) || false !== strpos( $path, "\0" ) || false !== strpos( $path, '://' ) ) {
+				return false;
+			}
+			$clean_path = ltrim( str_replace( '\\', '/', $path ), '/' );
+			if ( '.php' !== substr( $clean_path, -4 ) ) {
+				return false;
+			}
+			if ( file_exists( AIWP_DIR . $clean_path ) ) {
+				require ( AIWP_DIR . $clean_path );
 				return true;
 			}
 			return false;
@@ -424,8 +537,8 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		}
 
 		public static function get_dom_from_content( $content ) {
-			$libxml_previous_state = libxml_use_internal_errors( true );
-			if ( class_exists( 'DOMDocument' ) ) {
+			if ( class_exists( 'DOMDocument' ) && function_exists( 'libxml_use_internal_errors' ) ) {
+				$libxml_previous_state = libxml_use_internal_errors( true );
 				$dom = new DOMDocument();
 				$result = $dom->loadHTML( '<html><head><meta http-equiv="content-type" content="text/html; charset=utf-8"></head><body>' . $content . '</body></html>' );
 				libxml_clear_errors();
@@ -435,7 +548,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 				}
 				return $dom;
 			} else {
-				self::set_error( __( 'DOM is disabled or libxml PHP extension is missing. Contact your hosting provider. Automatic tracking of events for AMP pages is not possible.', 'analytics-insights' ), 24 * 60 * 60 );
+				if ( false === self::get_cache( 'api_errors' ) ) {
+					self::set_error( __( 'DOM is disabled or libxml PHP extension is missing. Contact your hosting provider. Automatic tracking of events for AMP pages is not possible.', 'analytics-insights' ), 24 * 60 * 60 );
+				}
 				return false;
 			}
 		}
@@ -501,6 +616,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			if ( ! empty( $options['maps_api_key'] ) ) {
 				$options['maps_api_key'] = 'HIDDEN';
 			}
+			if ( is_multisite() && ! empty( $options['network_mode'] ) && ! empty( $options['client_id'] ) && ! current_user_can( 'manage_network_options' ) ) {
+				$options['client_id'] = 'HIDDEN';
+			}
 			return $options;
 		}
 
@@ -540,6 +658,89 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		 * @param mixed $value
 		 * @return mixed
 		 */
+		/**
+		 * Signs public Gutenberg block parameters (period, display, anonim) using site auth salt
+		 * so cached frontend pages work across CDN/Page Cache without exposing arbitrary GA4 queries.
+		 *
+		 * @param string $period
+		 * @param int    $display
+		 * @param int    $anonim
+		 * @return string
+		 */
+		public static function sign_widget_config( $period, $display, $anonim ) {
+			$msg = 'aiwp_blk|' . get_current_blog_id() . '|' . (string) $period . '|' . (int) $display . '|' . (int) $anonim;
+			return substr( hash_hmac( 'sha256', $msg, self::get_secret_salt( 'auth' ) ), 0, 32 );
+		}
+
+		/**
+		 * Verifies a public Gutenberg block configuration signature in constant time
+		 *
+		 * @param string $period
+		 * @param int    $display
+		 * @param int    $anonim
+		 * @param string $signature
+		 * @return bool
+		 */
+		public static function verify_widget_config_signature( $period, $display, $anonim, $signature ) {
+			if ( ! is_string( $signature ) || 32 !== strlen( $signature ) ) {
+				return false;
+			}
+			$expected = self::sign_widget_config( $period, $display, $anonim );
+			return hash_equals( $expected, $signature );
+		}
+
+		/**
+		 * Builds Google Consent Mode v2 default initialization JavaScript statements
+		 *
+		 * @param array $options
+		 * @return string
+		 */
+		public static function build_consent_default_js( $options ) {
+			$mode = isset( $options['consent_mode'] ) ? $options['consent_mode'] : 'disabled';
+			if ( 'advanced' !== $mode && 'basic' !== $mode ) {
+				return '';
+			}
+			$defaults = array(
+				'ad_storage'         => 'denied',
+				'ad_user_data'       => 'denied',
+				'ad_personalization' => 'denied',
+				'analytics_storage'  => 'denied',
+				'wait_for_update'    => 500,
+			);
+			if ( ! empty( $options['consent_regions'] ) ) {
+				$eea_codes = array(
+					'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR',
+					'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU',
+					'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+				);
+				$regions = array();
+				foreach ( explode( ',', strtoupper( (string) $options['consent_regions'] ) ) as $tok ) {
+					$tok = trim( $tok );
+					if ( 'EEA' === $tok || 'EU' === $tok ) {
+						$regions = array_merge( $regions, $eea_codes );
+					} else if ( preg_match( '/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/', $tok ) ) {
+						$regions[] = $tok;
+					}
+				}
+				$regions = array_values( array_unique( $regions ) );
+				if ( ! empty( $regions ) ) {
+					$defaults['region'] = $regions;
+				}
+			}
+			$json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+			$js = "  gtag('consent', 'default', " . wp_json_encode( $defaults, $json_flags ) . ");
+";
+			if ( ! empty( $options['consent_url_passthrough'] ) ) {
+				$js .= "  gtag('set', 'url_passthrough', true);
+";
+			}
+			if ( ! empty( $options['consent_ads_data_redaction'] ) ) {
+				$js .= "  gtag('set', 'ads_data_redaction', true);
+";
+			}
+			return $js;
+		}
+
 		public static function encrypt_secret( $value ) {
 			if ( empty( $value ) ) {
 				return $value;
@@ -554,8 +755,14 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			if ( false === $payload ) {
 				return $value;
 			}
-			$enc_key = hash( 'sha256', self::get_secret_salt( 'auth' ), true );
-			$mac_key = hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true );
+			if ( null === self::$crypto_keys ) {
+				self::$crypto_keys = array(
+					'enc' => hash( 'sha256', self::get_secret_salt( 'auth' ), true ),
+					'mac' => hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true ),
+				);
+			}
+			$enc_key = self::$crypto_keys['enc'];
+			$mac_key = self::$crypto_keys['mac'];
 			$iv = function_exists( 'random_bytes' ) ? random_bytes( 16 ) : openssl_random_pseudo_bytes( 16 );
 			if ( false === $iv || 16 !== strlen( $iv ) ) {
 				return $value;
@@ -595,8 +802,14 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 			$iv = substr( $raw, 0, 16 );
 			$hmac = substr( $raw, 16, 32 );
 			$cipher = substr( $raw, 48 );
-			$enc_key = hash( 'sha256', self::get_secret_salt( 'auth' ), true );
-			$mac_key = hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true );
+			if ( null === self::$crypto_keys ) {
+				self::$crypto_keys = array(
+					'enc' => hash( 'sha256', self::get_secret_salt( 'auth' ), true ),
+					'mac' => hash( 'sha256', self::get_secret_salt( 'secure_auth' ), true ),
+				);
+			}
+			$enc_key = self::$crypto_keys['enc'];
+			$mac_key = self::$crypto_keys['mac'];
 			$calc_hmac = hash_hmac( 'sha256', $iv . $cipher, $mac_key, true );
 			if ( ! hash_equals( $hmac, $calc_hmac ) ) {
 				return $as_array ? false : '';

@@ -114,9 +114,6 @@ if ( ! class_exists( 'AIWP_Tracking_Analytics_Common' ) ) {
 
 		public function __construct() {
 			parent::__construct();
-			if ( $this->aiwp->config->options['optimize_tracking'] && $this->aiwp->config->options['optimize_pagehiding'] && $this->aiwp->config->options['optimize_containerid'] ) {
-				add_action( 'wp_head', array( $this, 'optimize_output' ), 99 );
-			}
 		}
 
 		/**
@@ -129,10 +126,23 @@ if ( ! class_exists( 'AIWP_Tracking_Analytics_Common' ) ) {
 					return;
 				}
 
-				$root_domain = AIWP_Tools::get_root_domain();
-				wp_enqueue_script( 'aiwp-tracking-analytics-events', AIWP_URL . 'front/js/tracking-analytics-events' . AIWP_Tools::script_debug_suffix() . '.js', array( 'jquery' ), AIWP_CURRENT_VERSION, $this->aiwp->config->options['trackingevents_infooter'] );
+				global $wp_version;
+				$can_defer = ( function_exists( 'wp_script_add_data' ) && version_compare( $wp_version, '6.3', '>=' ) );
+				$in_footer = (bool) $this->aiwp->config->options['trackingevents_infooter'];
+				$events_deps = array();
+
 				if ( $this->aiwp->config->options['ga_pagescrolldepth_tracking'] ) {
-					wp_enqueue_script( 'aiwp-pagescrolldepth-tracking', AIWP_URL . 'front/js/tracking-scrolldepth' . AIWP_Tools::script_debug_suffix() . '.js', array( 'jquery' ), AIWP_CURRENT_VERSION, $this->aiwp->config->options['trackingevents_infooter'] );
+					wp_enqueue_script( 'aiwp-pagescrolldepth-tracking', AIWP_URL . 'front/js/tracking-scrolldepth' . AIWP_Tools::script_debug_suffix() . '.js', array(), AIWP_CURRENT_VERSION, $in_footer );
+					if ( $can_defer ) {
+						wp_script_add_data( 'aiwp-pagescrolldepth-tracking', 'strategy', 'defer' );
+					}
+					$events_deps[] = 'aiwp-pagescrolldepth-tracking';
+				}
+
+				$root_domain = AIWP_Tools::get_root_domain();
+				wp_enqueue_script( 'aiwp-tracking-analytics-events', AIWP_URL . 'front/js/tracking-analytics-events' . AIWP_Tools::script_debug_suffix() . '.js', $events_deps, AIWP_CURRENT_VERSION, $in_footer );
+				if ( $can_defer ) {
+					wp_script_add_data( 'aiwp-tracking-analytics-events', 'strategy', 'defer' );
 				}
 
 				/* @formatter:off */
@@ -155,16 +165,6 @@ if ( ! class_exists( 'AIWP_Tracking_Analytics_Common' ) ) {
 				);
 				/* @formatter:on */
 			}
-		}
-
-		/**
-		 * Outputs the Google Optimize tracking code
-		 */
-		public function optimize_output() {
-			if ( AIWP_Tools::is_amp() ) {
-				return;
-			}
-			AIWP_Tools::load_view( 'front/views/optimize-code.php', array( 'containerid' => $this->aiwp->config->options['optimize_containerid'] ) );
 		}
 
 		/**
@@ -236,7 +236,7 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 		public function __construct() {
 			parent::__construct();
 
-			add_action( 'wp_head', array( $this, 'load_scripts' ), 99 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'load_scripts' ) );
 
 			if ( $this->aiwp->config->options['trackingcode_infooter'] ) {
 				add_action( 'wp_footer', array( $this, 'output' ), 99 );
@@ -291,12 +291,6 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 			}
 			if ( $this->aiwp->config->options['ga_enhanced_links'] ) {
 				$fieldsobject['link_attribution'] = 'true';
-			}
-			if ( $this->aiwp->config->options['ga_anonymize_ip'] ) {
-				$fieldsobject['anonymize_ip'] = 'true';
-			}
-			if ( $this->aiwp->config->options['optimize_tracking'] && $this->aiwp->config->options['optimize_containerid'] ) {
-				$fieldsobject['optimize_id'] = sanitize_text_field( $this->aiwp->config->options['optimize_containerid'] );
 			}
 			if ( 100 != $this->aiwp->config->options['ga_user_samplerate'] ) {
 				$fieldsobject['sample_rate'] = (int) $this->aiwp->config->options['ga_user_samplerate'];
@@ -364,7 +358,18 @@ if ( ! class_exists( 'AIWP_Tracking_GlobalSiteTag' ) ) {
 			if ( $this->aiwp->config->options['ga_optout'] ) {
 				AIWP_Tools::load_view( 'front/views/analytics-optout-code.php', array( 'gaid' => $this->gaid, 'gaOptout' => $this->aiwp->config->options['ga_optout'] ) );
 			}
-			AIWP_Tools::load_view( 'front/views/analytics-code.php', array( 'trackingcode' => $trackingcode, 'tracking_script_path' => $tracking_script_path, 'gaid' => $this->gaid ) );
+			$consent_mode = isset( $this->aiwp->config->options['consent_mode'] ) ? $this->aiwp->config->options['consent_mode'] : 'disabled';
+			$consent_default_js = AIWP_Tools::build_consent_default_js( $this->aiwp->config->options );
+			AIWP_Tools::load_view(
+				'front/views/analytics-code.php',
+				array(
+					'trackingcode'         => $trackingcode,
+					'tracking_script_path' => $tracking_script_path,
+					'gaid'                 => $this->gaid,
+					'consent_mode'         => $consent_mode,
+					'consent_default_js'   => $consent_default_js,
+				)
+			);
 		}
 	}
 }
@@ -525,7 +530,7 @@ if ( ! class_exists( 'AIWP_Tracking_GA4_AMP' ) ) {
 				'GA4_MEASUREMENT_ID' => sanitize_text_field( $this->mid ),
 				'GA4_ENDPOINT_HOSTNAME' => 'www.google-analytics.com',
 				'DEFAULT_PAGEVIEW_ENABLED' => true,
-				'GOOGLE_CONSENT_ENABLED' => false,
+				'GOOGLE_CONSENT_ENABLED' => ( isset( $this->aiwp->config->options['consent_mode'] ) && 'disabled' !== $this->aiwp->config->options['consent_mode'] ),
 				'WEBVITALS_TRACKING' => false,
 				'PERFORMANCE_TIMING_TRACKING' => false,
 				'documentLocation' => '${canonicalUrl}',

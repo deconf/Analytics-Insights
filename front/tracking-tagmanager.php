@@ -144,7 +144,17 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager' ) ) {
 			if ( ( $this->aiwp->config->options['tm_optout'] ) && ! empty( $this->gaid ) ) {
 				AIWP_Tools::load_view( 'front/views/analytics-optout-code.php', array( 'gaid' => $this->gaid, 'gaOptout' => $this->aiwp->config->options['tm_optout'] ) );
 			}
-			AIWP_Tools::load_view( 'front/views/tagmanager-code.php', array( 'containerid' => $this->aiwp->config->options['web_containerid'], 'vars' => $vars ) );
+			$consent_mode = isset( $this->aiwp->config->options['consent_mode'] ) ? $this->aiwp->config->options['consent_mode'] : 'disabled';
+			$consent_default_js = AIWP_Tools::build_consent_default_js( $this->aiwp->config->options );
+			AIWP_Tools::load_view(
+				'front/views/tagmanager-code.php',
+				array(
+					'containerid'        => $this->aiwp->config->options['web_containerid'],
+					'vars'               => $vars,
+					'consent_mode'       => $consent_mode,
+					'consent_default_js' => $consent_default_js,
+				)
+			);
 		}
 	}
 }

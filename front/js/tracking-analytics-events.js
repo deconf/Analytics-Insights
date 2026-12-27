@@ -36,183 +36,193 @@ function aiwpRedirect() {
 
 function aiwp_send_event( category, action, label, withCallBack ) {
 	if ( aiwpUAEventsData.options[ 'global_site_tag' ] && typeof gtag === 'function' ) {
-		if ( withCallBack ) {
-			if ( aiwpUAEventsData.options[ 'event_bouncerate' ] ) {
-				gtag( 'event', action, {
-					'event_category': category,
-					'event_label': label,
-					'non_interaction' : 1,
-					'event_callback' : aiwpRedirect
-				} );
-			} else {
-				gtag( 'event', action, {
-					'event_category': category,
-					'event_label': label,
-					'event_callback' : aiwpRedirect
-				} );
-			}
-		} else {
-			if ( aiwpUAEventsData.options[ 'event_bouncerate' ] ) {
-				gtag( 'event', action, {
-					'event_category': category,
-					'event_label': label,
-					'non_interaction' : 1
-				} );
-			} else {
-				gtag( 'event', action, {
-					'event_category': category,
-					'event_label': label
-				} );
-			}
+		var payload = {
+			'event_category': category,
+			'event_label': label
+		};
+		if ( aiwpUAEventsData.options[ 'event_bouncerate' ] ) {
+			payload.non_interaction = 1;
 		}
+		if ( withCallBack ) {
+			payload.event_callback = aiwpRedirect;
+		}
+		gtag( 'event', action, payload );
 	}
 }
 
-jQuery( window ).on( 'load', function () {
-
-	var downloadsReg = aiwpUAEventsData.options[ 'event_downloads' ]
-		? aiwpSafeRegExp( '.*\\.(' + aiwpUAEventsData.options[ 'event_downloads' ] + ')(\\?.*)?$' )
-		: null;
-
-	if ( aiwpUAEventsData.options[ 'event_tracking' ] ) {
-		// Track Downloads
-		if ( downloadsReg ) {
-			jQuery( 'a' ).filter( function () {
-				if ( typeof this.href === 'string' ) {
-					return this.href.match( downloadsReg );
-				}
-				return false;
-			} ).on( "click", function () {
-				var category = this.getAttribute( 'data-vars-ga-category' ) || 'download';
-				var action = this.getAttribute( 'data-vars-ga-action' ) || 'click';
-				var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-				aiwp_send_event( category, action, label, false );
-			} );
-		}
-
-		// Track Mailto
-		jQuery( 'a[href^="mailto"]' ).on( "click", function () {
-			var category = this.getAttribute( 'data-vars-ga-category' ) || 'email';
-			var action = this.getAttribute( 'data-vars-ga-action' ) || 'send';
-			var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-			aiwp_send_event( category, action, label, false );
-		} );
-
-		// Track telephone calls
-		jQuery( 'a[href^="tel"]' ).on( "click", function () {
-			var category = this.getAttribute( 'data-vars-ga-category' ) || 'telephone';
-			var action = this.getAttribute( 'data-vars-ga-action' ) || 'call';
-			var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-			aiwp_send_event( category, action, label, false );
-		} );
-
-		if ( aiwpUAEventsData.options[ 'root_domain' ] ) {
-			// Track Outbound Links
-			jQuery( 'a[href^="http"]' ).filter( function () {
-				if ( typeof this.href === 'string' ) {
-					if ( ! downloadsReg || ! this.href.match( downloadsReg ) ) {
-						if ( this.href.indexOf( aiwpUAEventsData.options[ 'root_domain' ] ) === -1 && this.href.indexOf( '://' ) > -1 ) {
-							return this.href;
-						}
-					}
-				}
-				return false;
-			} ).on( "click", function ( e ) {
-				aiwpRedirectCalled = false;
-				aiwpRedirectLink = this.href;
-				var category = this.getAttribute( 'data-vars-ga-category' ) || 'outbound';
-				var action = this.getAttribute( 'data-vars-ga-action' ) || 'click';
-				var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-				if ( this.target !== '_blank' && aiwpUAEventsData.options[ 'event_precision' ] ) {
-					if ( e.isDefaultPrevented() ) {
-						aiwpDefaultPrevented = true;
-						aiwpRedirectCalled = false;
-					}
-				} else {
-					aiwpRedirectCalled = true;
-					aiwpDefaultPrevented = false;
-				}
-				if ( this.target !== '_blank' && aiwpUAEventsData.options[ 'event_precision' ] ) {
-					aiwp_send_event( category, action, label, true );
-					setTimeout( aiwpRedirect, aiwpUAEventsData.options[ 'event_timeout' ] );
-					return false;
-				} else {
-					aiwp_send_event( category, action, label, false );
-				}
-			} );
+( function () {
+	function onDomReady( fn ) {
+		if ( document.readyState && document.readyState !== 'loading' ) {
+			fn();
+		} else if ( document.addEventListener ) {
+			document.addEventListener( 'DOMContentLoaded', fn, false );
+		} else if ( window.attachEvent ) {
+			window.attachEvent( 'onload', fn );
 		}
 	}
 
-	if ( aiwpUAEventsData.options[ 'event_affiliates' ] && aiwpUAEventsData.options[ 'aff_tracking' ] ) {
-		var affReg = aiwpSafeRegExp( '(' + aiwpUAEventsData.options[ 'event_affiliates' ] + ')' );
-		if ( affReg ) {
-			// Track Affiliates
-			jQuery( 'a' ).filter( function () {
-				if ( typeof this.href === 'string' ) {
-					return this.href.match( affReg );
+	function findTrackedTarget( node ) {
+		while ( node && node !== document ) {
+			if ( node.nodeType === 1 && node.tagName ) {
+				var t = node.tagName.toLowerCase();
+				if ( t === 'a' ) {
+					return node;
 				}
-				return false;
-			} ).on( "click", function ( e ) {
-				aiwpRedirectCalled = false;
-				aiwpRedirectLink = this.href;
-				var category = this.getAttribute( 'data-vars-ga-category' ) || 'affiliates';
-				var action = this.getAttribute( 'data-vars-ga-action' ) || 'click';
-				var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-				if ( this.target !== '_blank' && aiwpUAEventsData.options[ 'event_precision' ] ) {
-					if ( e.isDefaultPrevented() ) {
-						aiwpDefaultPrevented = true;
-						aiwpRedirectCalled = false;
-					}
-				} else {
-					aiwpRedirectCalled = true;
-					aiwpDefaultPrevented = false;
+				if ( ( t === 'input' || t === 'button' ) && ( node.getAttribute( 'type' ) || node.type || '' ).toLowerCase() === 'submit' ) {
+					return node;
 				}
-				if ( this.target !== '_blank' && aiwpUAEventsData.options[ 'event_precision' ] ) {
-					aiwp_send_event( category, action, label, true );
-					setTimeout( aiwpRedirect, aiwpUAEventsData.options[ 'event_timeout' ] );
-					return false;
-				} else {
-					aiwp_send_event( category, action, label, false );
-				}
-			} );
-		}
-	}
-
-	if ( aiwpUAEventsData.options[ 'root_domain' ] && aiwpUAEventsData.options[ 'hash_tracking' ] ) {
-		// Track Hashmarks
-		jQuery( 'a' ).filter( function () {
-			if ( this.href.indexOf( aiwpUAEventsData.options[ 'root_domain' ] ) !== -1 || this.href.indexOf( '://' ) === -1 ) {
-				return this.hash;
 			}
+			node = node.parentNode;
+		}
+		return null;
+	}
+
+	onDomReady( function () {
+		var opts = ( typeof aiwpUAEventsData !== 'undefined' && aiwpUAEventsData.options ) ? aiwpUAEventsData.options : null;
+		if ( ! opts ) {
+			return;
+		}
+
+		var downloadsReg = opts[ 'event_downloads' ]
+			? aiwpSafeRegExp( '.*\\.(' + opts[ 'event_downloads' ] + ')(\\?.*)?$' )
+			: null;
+
+		var affReg = ( opts[ 'event_affiliates' ] && opts[ 'aff_tracking' ] )
+			? aiwpSafeRegExp( '(' + opts[ 'event_affiliates' ] + ')' )
+			: null;
+
+		var rootDomain = opts[ 'root_domain' ] || '';
+
+		function preparePrecisionRedirect( el, ev ) {
+			aiwpRedirectCalled = false;
+			aiwpRedirectLink = el.href;
+			if ( el.target !== '_blank' && opts[ 'event_precision' ] ) {
+				if ( ev.defaultPrevented || ev.returnValue === false ) {
+					aiwpDefaultPrevented = true;
+					aiwpRedirectCalled = false;
+				}
+				return true;
+			}
+			aiwpRedirectCalled = true;
+			aiwpDefaultPrevented = false;
 			return false;
-		} ).on( "click", function () {
-			var category = this.getAttribute( 'data-vars-ga-category' ) || 'hashmark';
-			var action = this.getAttribute( 'data-vars-ga-action' ) || 'click';
-			var label = this.getAttribute( 'data-vars-ga-label' ) || this.href;
-			aiwp_send_event( category, action, label, false );
-		} );
-	}
+		}
 
-	if ( aiwpUAEventsData.options[ 'event_formsubmit' ] ) {
-		// Track Form Submit
-		jQuery( 'input[type="submit"], button[type="submit"]' ).on( "click", function () {
-			var aiwpSubmitObject = this;
-			var category = aiwpSubmitObject.getAttribute( 'data-vars-ga-category' ) || 'form';
-			var action = aiwpSubmitObject.getAttribute( 'data-vars-ga-action' ) || 'submit';
-			var label = aiwpSubmitObject.getAttribute( 'data-vars-ga-label' ) || aiwpSubmitObject.name || aiwpSubmitObject.value;
-			aiwp_send_event( category, action, label, false );
-		} );
-	}
+		function handleDocumentClick( ev ) {
+			var e = ev || window.event;
+			var el = findTrackedTarget( e.target || e.srcElement );
+			if ( ! el ) {
+				return;
+			}
+			var tag = ( el.tagName || '' ).toLowerCase();
 
-	if ( aiwpUAEventsData.options[ 'ga_pagescrolldepth_tracking' ] ) {
-		// Track Page Scroll Depth
-		jQuery.scrollDepth( {
-			percentage : true,
-			userTiming : false,
-			pixelDepth : false,
-			gtmOverride : true,
-			nonInteraction : true
-		} );
-	}
+			if ( tag === 'input' || tag === 'button' ) {
+				if ( opts[ 'event_formsubmit' ] ) {
+					var fCat = el.getAttribute( 'data-vars-ga-category' ) || 'form';
+					var fAct = el.getAttribute( 'data-vars-ga-action' ) || 'submit';
+					var fLbl = el.getAttribute( 'data-vars-ga-label' ) || el.name || el.value;
+					aiwp_send_event( fCat, fAct, fLbl, false );
+				}
+				return;
+			}
 
-} );
+			var href = ( typeof el.href === 'string' ) ? el.href : '';
+			var rawHref = el.getAttribute( 'href' ) || '';
+			if ( ! href && ! rawHref ) {
+				return;
+			}
+
+			var delayRedirect = false;
+			var isDownload = Boolean( downloadsReg && href && href.match( downloadsReg ) );
+
+			if ( opts[ 'event_tracking' ] ) {
+				if ( isDownload ) {
+					aiwp_send_event(
+						el.getAttribute( 'data-vars-ga-category' ) || 'download',
+						el.getAttribute( 'data-vars-ga-action' ) || 'click',
+						el.getAttribute( 'data-vars-ga-label' ) || href,
+						false
+					);
+				}
+				if ( /^mailto/i.test( rawHref ) ) {
+					aiwp_send_event(
+						el.getAttribute( 'data-vars-ga-category' ) || 'email',
+						el.getAttribute( 'data-vars-ga-action' ) || 'send',
+						el.getAttribute( 'data-vars-ga-label' ) || href,
+						false
+					);
+				}
+				if ( /^tel/i.test( rawHref ) ) {
+					aiwp_send_event(
+						el.getAttribute( 'data-vars-ga-category' ) || 'telephone',
+						el.getAttribute( 'data-vars-ga-action' ) || 'call',
+						el.getAttribute( 'data-vars-ga-label' ) || href,
+						false
+					);
+				}
+				if ( rootDomain && /^http/i.test( rawHref ) && ! isDownload && href.indexOf( rootDomain ) === -1 && href.indexOf( '://' ) > -1 ) {
+					var useOutboundCb = preparePrecisionRedirect( el, e );
+					aiwp_send_event(
+						el.getAttribute( 'data-vars-ga-category' ) || 'outbound',
+						el.getAttribute( 'data-vars-ga-action' ) || 'click',
+						el.getAttribute( 'data-vars-ga-label' ) || href,
+						useOutboundCb
+					);
+					if ( useOutboundCb ) {
+						delayRedirect = true;
+					}
+				}
+			}
+
+			if ( affReg && href.match( affReg ) ) {
+				var useAffCb = preparePrecisionRedirect( el, e );
+				aiwp_send_event(
+					el.getAttribute( 'data-vars-ga-category' ) || 'affiliates',
+					el.getAttribute( 'data-vars-ga-action' ) || 'click',
+					el.getAttribute( 'data-vars-ga-label' ) || href,
+					useAffCb
+				);
+				if ( useAffCb ) {
+					delayRedirect = true;
+				}
+			}
+
+			if ( rootDomain && opts[ 'hash_tracking' ] && el.hash && ( href.indexOf( rootDomain ) !== -1 || href.indexOf( '://' ) === -1 ) ) {
+				aiwp_send_event(
+					el.getAttribute( 'data-vars-ga-category' ) || 'hashmark',
+					el.getAttribute( 'data-vars-ga-action' ) || 'click',
+					el.getAttribute( 'data-vars-ga-label' ) || href,
+					false
+				);
+			}
+
+			if ( delayRedirect ) {
+				if ( e.preventDefault ) {
+					e.preventDefault();
+				} else {
+					e.returnValue = false;
+				}
+				setTimeout( aiwpRedirect, opts[ 'event_timeout' ] );
+			}
+		}
+
+		if ( opts[ 'event_tracking' ] || affReg || ( rootDomain && opts[ 'hash_tracking' ] ) || opts[ 'event_formsubmit' ] ) {
+			if ( document.addEventListener ) {
+				document.addEventListener( 'click', handleDocumentClick, false );
+			} else if ( document.attachEvent ) {
+				document.attachEvent( 'onclick', handleDocumentClick );
+			}
+		}
+
+		var scrollFn = window.aiwpScrollDepth || ( window.jQuery && window.jQuery.scrollDepth );
+		if ( opts[ 'ga_pagescrolldepth_tracking' ] && typeof scrollFn === 'function' ) {
+			scrollFn( {
+				percentage: true,
+				userTiming: false,
+				pixelDepth: false,
+				gtmOverride: true,
+				nonInteraction: true
+			} );
+		}
+	} );
+} )();

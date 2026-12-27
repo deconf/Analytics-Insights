@@ -48,8 +48,7 @@ if ( ! class_exists( 'AIWP_Frontend_Setup' ) ) {
 				} else {
 					$region = false;
 				}
-				wp_register_script( 'googlecharts', 'https://www.gstatic.com/charts/loader.js', array(), null );
-				wp_enqueue_script( 'aiwp-frontend-item-reports', AIWP_URL . 'common/js/reports' . AIWP_Tools::script_debug_suffix() . '.js', array( 'googlecharts', 'jquery' ), AIWP_CURRENT_VERSION, true );
+				wp_enqueue_script( 'aiwp-frontend-item-reports', AIWP_URL . 'common/js/reports' . AIWP_Tools::script_debug_suffix() . '.js', array( 'jquery' ), AIWP_CURRENT_VERSION, true );
 				$clean_uri = AIWP_Tools::get_frontend_report_uri();
 				/* @formatter:off */
 				wp_localize_script( 'aiwp-frontend-item-reports', 'aiwpItemData', array(
@@ -120,6 +119,9 @@ if ( ! class_exists( 'AIWP_Frontend_Setup' ) ) {
 					'viewList' => false,
 					'scope' => 'front-item',
 					'hasDashicons' => (bool) $has_dashicons,
+					'chartsLoaderUrl' => 'https://www.gstatic.com/charts/loader.js',
+					'cacheScope' => 'b' . get_current_blog_id() . '_u' . get_current_user_id() . '_' . AIWP_Tools::get_cache_ver(),
+					'timeshift' => AIWP_Tools::get_time_shift(),
 				 )
 				);
 				/* @formatter:on */

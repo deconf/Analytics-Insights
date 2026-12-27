@@ -4,7 +4,7 @@
  * Plugin URI: https://deconf.com/analytics-insights-google-analytics-dashboard-wordpress/
  * Description: Connects Google Analytics 4 (GA4) to WordPress. Displays traffic reports and real-time stats in your Dashboard and automatically inserts the gtag.js tracking code.
  * Author: DeConf
- * Version: 6.5.1
+ * Version: 6.5.2
  * Author URI: https://deconf.com
  * Text Domain: analytics-insights
  * Domain Path: /languages
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) )
 	exit();
 // Plugin Version
 if ( ! defined( 'AIWP_CURRENT_VERSION' ) ) {
-	define( 'AIWP_CURRENT_VERSION', '6.5.1' );
+	define( 'AIWP_CURRENT_VERSION', '6.5.2' );
 }
 if ( ! defined( 'AIWP_ENDPOINT_URL' ) ) {
 	define( 'AIWP_ENDPOINT_URL', 'https://api.deconf.com/aiwp/v4/' );
@@ -101,6 +101,10 @@ if ( ! class_exists( 'AIWP_Manager' ) ) {
 				define( 'AIWP_FILE', __FILE__ );
 			}
 			/*
+			 * Register on-demand class autoloader
+			 */
+			spl_autoload_register( array( __CLASS__, 'autoload' ) );
+			/*
 			 * Load Tools class
 			 */
 			include_once ( AIWP_DIR . 'tools/tools.php' );
@@ -108,10 +112,6 @@ if ( ! class_exists( 'AIWP_Manager' ) ) {
 			 * Load Config class
 			 */
 			include_once ( AIWP_DIR . 'config.php' );
-			/*
-			 * Load GAPI Controller class
-			 */
-			include_once ( AIWP_DIR . 'tools/gapi.php' );
 			/*
 			 * Plugin i18n
 			 */
@@ -121,14 +121,9 @@ if ( ! class_exists( 'AIWP_Manager' ) ) {
 			 */
 			add_action( 'init', array( self::$instance, 'load' ) );
 			/*
-			 * Include Install
+			 * Register Activation & Uninstall Hooks (classes autoloaded on demand)
 			 */
-			include_once ( AIWP_DIR . 'install/install.php' );
 			register_activation_hook( AIWP_FILE, array( 'AIWP_Install', 'install' ) );
-			/*
-			 * Include Uninstall
-			 */
-			include_once ( AIWP_DIR . 'install/uninstall.php' );
 			register_uninstall_hook( AIWP_FILE, array( 'AIWP_Uninstall', 'uninstall' ) );
 			/*
 			 * Load Frontend Widgets
@@ -140,6 +135,23 @@ if ( ! class_exists( 'AIWP_Manager' ) ) {
 			 * (needed during ajax)
 			 */
 			add_action( 'widgets_init', array( self::$instance, 'add_frontend_widget' ) );
+			add_action( 'init', array( 'AIWP_Frontend_Widget', 'register_block' ) );
+		}
+
+		/**
+		 * Autoloads heavy API and lifecycle classes only when needed
+		 *
+		 * @param string $class_name
+		 */
+		public static function autoload( $class_name ) {
+			$class_map = array(
+				'AIWP_GAPI_Controller' => 'tools/gapi.php',
+				'AIWP_Install'         => 'install/install.php',
+				'AIWP_Uninstall'       => 'install/uninstall.php',
+			);
+			if ( isset( $class_map[ $class_name ] ) ) {
+				include_once ( AIWP_DIR . $class_map[ $class_name ] );
+			}
 		}
 
 		/**

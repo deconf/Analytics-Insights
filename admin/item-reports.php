@@ -18,14 +18,23 @@ if ( ! class_exists( 'AIWP_Backend_Item_Reports' ) ) {
 		public function __construct() {
 			$this->aiwp = AIWP();
 			if ( AIWP_Tools::check_roles( $this->aiwp->config->options['access_back'] ) && 1 == $this->aiwp->config->options['backend_item_reports'] ) {
-				// Add custom column in Posts List
-				add_filter( 'manage_posts_columns', array( $this, 'add_columns' ), 99 );
-				// Populate custom column in Posts List
-				add_action( 'manage_posts_custom_column', array( $this, 'add_icons' ), 99, 2 );
-				// Add custom column in Pages List
-				add_filter( 'manage_pages_columns', array( $this, 'add_columns' ), 99 );
-				// Populate custom column in Pages List
-				add_action( 'manage_pages_custom_column', array( $this, 'add_icons' ), 99, 2 );
+				$post_types = isset( $this->aiwp->config->options['backend_item_post_types'] ) && is_array( $this->aiwp->config->options['backend_item_post_types'] )
+					? $this->aiwp->config->options['backend_item_post_types']
+					: array( 'post', 'page' );
+
+				foreach ( $post_types as $pt ) {
+					$pt = sanitize_key( $pt );
+					if ( ! $pt ) {
+						continue;
+					}
+					if ( 'page' === $pt ) {
+						add_filter( 'manage_pages_columns', array( $this, 'add_columns' ), 99 );
+						add_action( 'manage_pages_custom_column', array( $this, 'add_icons' ), 99, 2 );
+					} else {
+						add_filter( "manage_{$pt}_posts_columns", array( $this, 'add_columns' ), 99 );
+						add_action( "manage_{$pt}_posts_custom_column", array( $this, 'add_icons' ), 99, 2 );
+					}
+				}
 			}
 		}
 

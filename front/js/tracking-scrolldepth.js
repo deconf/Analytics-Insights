@@ -1,346 +1,305 @@
-/*
- * ! @preserve jquery.scrolldepth.js | v1.0 Copyright (c) 2016 Rob Flaherty (@robflaherty) Licensed under the MIT and GPL licenses.
+/*-
+ * Author: Alin Marcu
+ * Author URI: https://deconf.com
+ * Copyright 2013 Alin Marcu
+ * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Based on Scroll Depth by Rob Flaherty (MIT/GPL).
  */
 
-/* Universal module definition */
+"use strict";
 
-( function ( factory ) {
-	if ( typeof define === 'function' && define.amd ) {
-		// AMD
-		define( [ 'jquery' ], factory );
-	} else if ( typeof module === 'object' && module.exports ) {
-		// CommonJS
-		module.exports = factory( require( 'jquery' ) );
-	} else {
-		// Browser globals
-		factory( jQuery );
-	}
-}( function ( $ ) {
-
-	/* Scroll Depth */
-
-	"use strict";
-
+( function ( window, document ) {
 	var defaults = {
-		minHeight : 0,
-		elements : [],
-		percentage : true,
-		userTiming : true,
-		pixelDepth : true,
-		nonInteraction : true,
-		gaGlobal : false,
-		gtmOverride : false,
-		trackerName : false,
-		dataLayer : 'dataLayer'
+		minHeight: 0,
+		elements: [],
+		percentage: true,
+		userTiming: false,
+		pixelDepth: false,
+		nonInteraction: true,
+		gtmOverride: false,
+		dataLayer: "dataLayer"
 	};
 
-	var $window = $( window ), cache = [], scrollEventBound = false, lastPixelDepth = 0, universalGA, classicGA, gaGlobal, globalSiteTag, standardEventHandler;
+	var cache = [];
+	var scrollEventBound = false;
+	var lastPixelDepth = 0;
+	var activeScrollHandler = null;
+	var supportsPassive = false;
 
-	/*
-	 * Plugin
-	 */
+	try {
+		var optsTest = Object.defineProperty( {}, "passive", {
+			get: function () {
+				supportsPassive = true;
+				return true;
+			}
+		} );
+		window.addEventListener( "testAiwpPassive", null, optsTest );
+		window.removeEventListener( "testAiwpPassive", null, optsTest );
+	} catch ( err ) {}
 
-	$.scrollDepth = function ( options ) {
+	function extendObj( base, extra ) {
+		var out = {};
+		var k;
+		for ( k in base ) {
+			if ( Object.prototype.hasOwnProperty.call( base, k ) ) {
+				out[ k ] = base[ k ];
+			}
+		}
+		if ( extra && typeof extra === "object" ) {
+			for ( k in extra ) {
+				if ( Object.prototype.hasOwnProperty.call( extra, k ) ) {
+					out[ k ] = extra[ k ];
+				}
+			}
+		}
+		return out;
+	}
 
-		var startTime = +new Date;
+	function inList( item, arr ) {
+		for ( var i = 0; i < arr.length; i++ ) {
+			if ( arr[ i ] === item ) {
+				return i;
+			}
+		}
+		return -1;
+	}
 
-		options = $.extend( {}, defaults, options );
+	function getDocHeight() {
+		var body = document.body || {};
+		var html = document.documentElement || {};
+		return Math.max(
+			body.scrollHeight || 0,
+			body.offsetHeight || 0,
+			html.clientHeight || 0,
+			html.scrollHeight || 0,
+			html.offsetHeight || 0
+		);
+	}
 
-		// Return early if document height is too small
-		if ( $( document ).height() < options.minHeight ) {
+	function getWinHeight() {
+		return window.innerHeight || ( document.documentElement && document.documentElement.clientHeight ) || 0;
+	}
+
+	function getScrollTop() {
+		return window.pageYOffset || ( document.documentElement && document.documentElement.scrollTop ) || ( document.body && document.body.scrollTop ) || 0;
+	}
+
+	function getElemTop( selector ) {
+		if ( ! selector ) {
+			return null;
+		}
+		var node = ( typeof selector === "string" ) ? ( document.querySelector ? document.querySelector( selector ) : null ) : selector;
+		if ( ! node || ! node.getBoundingClientRect ) {
+			return null;
+		}
+		return node.getBoundingClientRect().top + getScrollTop();
+	}
+
+	function throttle( func, wait ) {
+		var timeout = null;
+		var previous = 0;
+		return function () {
+			var now = ( new Date() ).getTime();
+			if ( ! previous ) {
+				previous = now;
+			}
+			var remaining = wait - ( now - previous );
+			var ctx = this;
+			var args = arguments;
+			if ( remaining <= 0 ) {
+				if ( timeout ) {
+					clearTimeout( timeout );
+					timeout = null;
+				}
+				previous = now;
+				func.apply( ctx, args );
+			} else if ( ! timeout ) {
+				timeout = setTimeout( function () {
+					previous = ( new Date() ).getTime();
+					timeout = null;
+					func.apply( ctx, args );
+				}, remaining );
+			}
+		};
+	}
+
+	function unbindScroll() {
+		if ( ! activeScrollHandler ) {
+			return;
+		}
+		if ( window.removeEventListener ) {
+			window.removeEventListener( "scroll", activeScrollHandler, supportsPassive ? { passive: true } : false );
+		} else if ( window.detachEvent ) {
+			window.detachEvent( "onscroll", activeScrollHandler );
+		}
+		activeScrollHandler = null;
+		scrollEventBound = false;
+	}
+
+	function aiwpScrollDepth( userOpts ) {
+		var startTime = ( new Date() ).getTime();
+		var options = extendObj( defaults, userOpts );
+		options.elements = ( Object.prototype.toString.call( options.elements ) === "[object Array]" ) ? options.elements.slice( 0 ) : [];
+
+		if ( getDocHeight() < options.minHeight ) {
 			return;
 		}
 
-		/*
-		 * Determine which version of GA is being used "ga", "__gaTracker", _gaq", and "dataLayer" are the possible globals
-		 */
-
-		if ( options.gaGlobal ) {
-			universalGA = true;
-			gaGlobal = options.gaGlobal;
-		} else if ( typeof gtag === "function" ) {
-			globalSiteTag = true;
-			gaGlobal = 'gtag';
-		} else if ( typeof ga === "function" ) {
-			universalGA = true;
-			gaGlobal = 'ga';
-		} else if ( typeof __gaTracker === "function" ) {
-			universalGA = true;
-			gaGlobal = '__gaTracker';
-		}
-
-		if ( typeof _gaq !== "undefined" && typeof _gaq.push === "function" ) {
-			classicGA = true;
-		}
-
+		var standardEventHandler = null;
 		if ( typeof options.eventHandler === "function" ) {
 			standardEventHandler = options.eventHandler;
-		} else if ( typeof window[ options.dataLayer ] !== "undefined" && typeof window[ options.dataLayer ].push === "function" && !options.gtmOverride ) {
-
+		} else if ( typeof window[ options.dataLayer ] !== "undefined" && typeof window[ options.dataLayer ].push === "function" && ! options.gtmOverride ) {
 			standardEventHandler = function ( data ) {
 				window[ options.dataLayer ].push( data );
 			};
 		}
 
-		/*
-		 * Functions
-		 */
+		function rounded( dist ) {
+			return ( Math.floor( dist / 250 ) * 250 ).toString();
+		}
 
-		function sendEvent ( action, label, scrollDistance, timing ) {
-
-			var command = options.trackerName ? ( options.trackerName + '.send' ) : 'send';
-
+		function sendEvent( action, label, scrollDistance, timing ) {
 			if ( standardEventHandler ) {
-
 				standardEventHandler( {
-					'event' : 'ScrollDistance',
-					'eventCategory' : 'Scroll Depth',
-					'eventAction' : action,
-					'eventLabel' : label,
-					'eventValue' : 1,
-					'eventNonInteraction' : options.nonInteraction
+					"event": "ScrollDistance",
+					"eventCategory": "Scroll Depth",
+					"eventAction": action,
+					"eventLabel": label,
+					"eventValue": 1,
+					"eventNonInteraction": options.nonInteraction
 				} );
-
 				if ( options.pixelDepth && arguments.length > 2 && scrollDistance > lastPixelDepth ) {
 					lastPixelDepth = scrollDistance;
 					standardEventHandler( {
-						'event' : 'ScrollDistance',
-						'eventCategory' : 'Scroll Depth',
-						'eventAction' : 'Pixel Depth',
-						'eventLabel' : rounded( scrollDistance ),
-						'eventValue' : 1,
-						'eventNonInteraction' : options.nonInteraction
+						"event": "ScrollDistance",
+						"eventCategory": "Scroll Depth",
+						"eventAction": "Pixel Depth",
+						"eventLabel": rounded( scrollDistance ),
+						"eventValue": 1,
+						"eventNonInteraction": options.nonInteraction
 					} );
 				}
-
 				if ( options.userTiming && arguments.length > 3 ) {
 					standardEventHandler( {
-						'event' : 'ScrollTiming',
-						'eventCategory' : 'Scroll Depth',
-						'eventAction' : action,
-						'eventLabel' : label,
-						'eventTiming' : timing
+						"event": "ScrollTiming",
+						"eventCategory": "Scroll Depth",
+						"eventAction": action,
+						"eventLabel": label,
+						"eventTiming": timing
 					} );
 				}
-
-			} else {
-				
-				if ( globalSiteTag ) {
-					window[ gaGlobal ]( 'event', action, {
-						'event_category' : 'Scroll Depth',
-						'event_label' : label,
-						'non_interaction': options.nonInteraction
-					} );
-				}				
-
-				if ( universalGA ) {
-
-					window[ gaGlobal ]( command, 'event', 'Scroll Depth', action, label, 1, {
-						'nonInteraction' : options.nonInteraction
-					} );
-
-					if ( options.pixelDepth && arguments.length > 2 && scrollDistance > lastPixelDepth ) {
-						lastPixelDepth = scrollDistance;
-						window[ gaGlobal ]( command, 'event', 'Scroll Depth', 'Pixel Depth', rounded( scrollDistance ), 1, {
-							'nonInteraction' : options.nonInteraction
-						} );
-					}
-
-					if ( options.userTiming && arguments.length > 3 ) {
-						window[ gaGlobal ]( command, 'timing', 'Scroll Depth', action, timing, label );
-					}
-
-				}
-
-				if ( classicGA ) {
-
-					_gaq.push( [ '_trackEvent', 'Scroll Depth', action, label, 1, options.nonInteraction ] );
-
-					if ( options.pixelDepth && arguments.length > 2 && scrollDistance > lastPixelDepth ) {
-						lastPixelDepth = scrollDistance;
-						_gaq.push( [ '_trackEvent', 'Scroll Depth', 'Pixel Depth', rounded( scrollDistance ), 1, options.nonInteraction ] );
-					}
-
-					if ( options.userTiming && arguments.length > 3 ) {
-						_gaq.push( [ '_trackTiming', 'Scroll Depth', action, timing, label, 100 ] );
-					}
-
-				}
-
+			} else if ( typeof window.gtag === "function" ) {
+				window.gtag( "event", action, {
+					"event_category": "Scroll Depth",
+					"event_label": label,
+					"non_interaction": options.nonInteraction
+				} );
 			}
-
 		}
 
-		function calculateMarks ( docHeight ) {
-			return {
-				'25%' : parseInt( docHeight * 0.25, 10 ),
-				'50%' : parseInt( docHeight * 0.50, 10 ),
-				'75%' : parseInt( docHeight * 0.75, 10 ),
-				// Cushion to trigger 100% event in iOS
-				'100%' : docHeight - 5
-			};
+		function calculateMarks( docHeight ) {
+			return [
+				[ "25%", parseInt( docHeight * 0.25, 10 ) ],
+				[ "50%", parseInt( docHeight * 0.50, 10 ) ],
+				[ "75%", parseInt( docHeight * 0.75, 10 ) ],
+				[ "100%", docHeight - 5 ]
+			];
 		}
 
-		function checkMarks ( marks, scrollDistance, timing ) {
-			// Check each active mark
-			$.each( marks, function ( key, val ) {
-				if ( $.inArray( key, cache ) === -1 && scrollDistance >= val ) {
-					sendEvent( 'Percentage', key, scrollDistance, timing );
+		function checkMarks( marks, scrollDistance, timing ) {
+			for ( var i = 0; i < marks.length; i++ ) {
+				var key = marks[ i ][ 0 ];
+				var val = marks[ i ][ 1 ];
+				if ( inList( key, cache ) === -1 && scrollDistance >= val ) {
+					sendEvent( "Percentage", key, scrollDistance, timing );
 					cache.push( key );
 				}
-			} );
+			}
 		}
 
-		function checkElements ( elements, scrollDistance, timing ) {
-			$.each( elements, function ( index, elem ) {
-				if ( $.inArray( elem, cache ) === -1 && $( elem ).length ) {
-					if ( scrollDistance >= $( elem ).offset().top ) {
-						sendEvent( 'Elements', elem, scrollDistance, timing );
+		function checkElements( elems, scrollDistance, timing ) {
+			for ( var i = 0; i < elems.length; i++ ) {
+				var elem = elems[ i ];
+				if ( inList( elem, cache ) === -1 ) {
+					var topPos = getElemTop( elem );
+					if ( topPos !== null && scrollDistance >= topPos ) {
+						sendEvent( "Elements", String( elem ), scrollDistance, timing );
 						cache.push( elem );
 					}
 				}
-			} );
-		}
-
-		function rounded ( scrollDistance ) {
-			// Returns String
-			return ( Math.floor( scrollDistance / 250 ) * 250 ).toString();
-		}
-
-		function init () {
-			bindScrollDepth();
-		}
-
-		/*
-		 * Public Methods
-		 */
-
-		// Reset Scroll Depth with the originally initialized options
-		$.scrollDepth.reset = function () {
-			cache = [];
-			lastPixelDepth = 0;
-			$window.off( 'scroll.scrollDepth' );
-			bindScrollDepth();
-		};
-
-		// Add DOM elements to be tracked
-		$.scrollDepth.addElements = function ( elems ) {
-
-			if ( typeof elems == "undefined" || !$.isArray( elems ) ) {
-				return;
 			}
-
-			$.merge( options.elements, elems );
-
-			// If scroll event has been unbound from window, rebind
-			if ( !scrollEventBound ) {
-				bindScrollDepth();
-			}
-
-		};
-
-		// Remove DOM elements currently tracked
-		$.scrollDepth.removeElements = function ( elems ) {
-
-			if ( typeof elems == "undefined" || !$.isArray( elems ) ) {
-				return;
-			}
-
-			$.each( elems, function ( index, elem ) {
-
-				var inElementsArray = $.inArray( elem, options.elements );
-				var inCacheArray = $.inArray( elem, cache );
-
-				if ( inElementsArray != -1 ) {
-					options.elements.splice( inElementsArray, 1 );
-				}
-
-				if ( inCacheArray != -1 ) {
-					cache.splice( inCacheArray, 1 );
-				}
-
-			} );
-
-		};
-
-		/*
-		 * Throttle function borrowed from: Underscore.js 1.5.2 https://underscorejs.org (c) 2009-2013 Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors Underscore may be freely distributed under the MIT license.
-		 */
-
-		function throttle ( func, wait ) {
-			var context, args, result;
-			var timeout = null;
-			var previous = 0;
-			var later = function () {
-				previous = new Date;
-				timeout = null;
-				result = func.apply( context, args );
-			};
-			return function () {
-				var now = new Date;
-				if ( !previous )
-					previous = now;
-				var remaining = wait - ( now - previous );
-				context = this;
-				args = arguments;
-				if ( remaining <= 0 ) {
-					clearTimeout( timeout );
-					timeout = null;
-					previous = now;
-					result = func.apply( context, args );
-				} else if ( !timeout ) {
-					timeout = setTimeout( later, remaining );
-				}
-				return result;
-			};
 		}
 
-		/*
-		 * Scroll Event
-		 */
-
-		function bindScrollDepth () {
-
+		function bindScrollDepth() {
+			unbindScroll();
 			scrollEventBound = true;
+			activeScrollHandler = throttle( function () {
+				var docHeight = getDocHeight();
+				var scrollDistance = getScrollTop() + getWinHeight();
+				var marks = calculateMarks( docHeight );
+				var timing = ( new Date() ).getTime() - startTime;
 
-			$window.on( 'scroll.scrollDepth', throttle( function () {
-				/*
-				 * We calculate document and window height on each scroll event to account for dynamic DOM changes.
-				 */
-
-				var docHeight = $( document ).height(), winHeight = window.innerHeight ? window.innerHeight : $window.height(), scrollDistance = $window.scrollTop() + winHeight,
-
-				// Recalculate percentage marks
-				marks = calculateMarks( docHeight ),
-
-				// Timing
-				timing = +new Date - startTime;
-
-				// If all marks already hit, unbind scroll event
 				if ( cache.length >= options.elements.length + ( options.percentage ? 4 : 0 ) ) {
-					$window.off( 'scroll.scrollDepth' );
-					scrollEventBound = false;
+					unbindScroll();
 					return;
 				}
-
-				// Check specified DOM elements
-				if ( options.elements ) {
+				if ( options.elements && options.elements.length ) {
 					checkElements( options.elements, scrollDistance, timing );
 				}
-
-				// Check standard marks
 				if ( options.percentage ) {
 					checkMarks( marks, scrollDistance, timing );
 				}
-			}, 500 ) );
+			}, 500 );
 
+			if ( window.addEventListener ) {
+				window.addEventListener( "scroll", activeScrollHandler, supportsPassive ? { passive: true } : false );
+			} else if ( window.attachEvent ) {
+				window.attachEvent( "onscroll", activeScrollHandler );
+			}
 		}
 
-		init();
+		aiwpScrollDepth.reset = function () {
+			cache = [];
+			lastPixelDepth = 0;
+			bindScrollDepth();
+		};
 
-	};
+		aiwpScrollDepth.addElements = function ( elems ) {
+			if ( ! elems || Object.prototype.toString.call( elems ) !== "[object Array]" ) {
+				return;
+			}
+			for ( var i = 0; i < elems.length; i++ ) {
+				if ( inList( elems[ i ], options.elements ) === -1 ) {
+					options.elements.push( elems[ i ] );
+				}
+			}
+			if ( ! scrollEventBound ) {
+				bindScrollDepth();
+			}
+		};
 
-	// UMD export
-	return $.scrollDepth;
+		aiwpScrollDepth.removeElements = function ( elems ) {
+			if ( ! elems || Object.prototype.toString.call( elems ) !== "[object Array]" ) {
+				return;
+			}
+			for ( var i = 0; i < elems.length; i++ ) {
+				var idxEl = inList( elems[ i ], options.elements );
+				if ( idxEl !== -1 ) {
+					options.elements.splice( idxEl, 1 );
+				}
+				var idxCache = inList( elems[ i ], cache );
+				if ( idxCache !== -1 ) {
+					cache.splice( idxCache, 1 );
+				}
+			}
+		};
 
-} ) );
+		bindScrollDepth();
+	}
+
+	window.aiwpScrollDepth = aiwpScrollDepth;
+	if ( window.jQuery ) {
+		window.jQuery.scrollDepth = aiwpScrollDepth;
+	}
+} )( window, document );

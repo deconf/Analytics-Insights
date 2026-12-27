@@ -90,10 +90,7 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 			if ( empty( $queries ) ) {
 				wp_die( 627 );
 			}
-			$results = array();
-			foreach ( $queries as $value ) {
-				$results[] = $this->aiwp->gapi_controller->get( $projectId, $value, $from, $to, $filter, $metric );
-			}
+			$results = $this->aiwp->gapi_controller->get_many( $projectId, $queries, $from, $to, $filter, $metric );
 			wp_send_json( $results );
 		}
 
@@ -103,32 +100,49 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 		 * @return string|int
 		 */
 		public function ajax_frontend_widget() {
-			if ( ! isset( $_POST['aiwp_number'] ) ) {
-				wp_die( 630 );
-			}
-			$widget_index = absint( wp_unslash( $_POST['aiwp_number'] ) );
-			if ( ! $widget_index || ! is_active_widget( false, 'aiwp-frontwidget-report-' . $widget_index, 'aiwp-frontwidget-report', true ) ) {
-				wp_die( 630 );
-			}
-			$options = get_option( 'widget_aiwp-frontwidget-report' );
-			if ( is_array( $options ) && isset( $options[ $widget_index ] ) && is_array( $options[ $widget_index ] ) ) {
-				$instance = $options[ $widget_index ];
+			if ( ! empty( $_POST['aiwp_block'] ) ) {
+				$raw_period = isset( $_POST['period'] ) ? sanitize_text_field( wp_unslash( $_POST['period'] ) ) : '';
+				$raw_display = isset( $_POST['display'] ) ? (int) wp_unslash( $_POST['display'] ) : 0;
+				$raw_anonim = ! empty( $_POST['anonim'] ) ? 1 : 0;
+				$raw_sig = isset( $_POST['sig'] ) ? sanitize_text_field( wp_unslash( $_POST['sig'] ) ) : '';
+				if ( ! in_array( $raw_period, array( '7daysAgo', '14daysAgo', '30daysAgo' ), true ) || ! in_array( $raw_display, array( 1, 2, 3 ), true ) ) {
+					wp_die( 630 );
+				}
+				if ( ! AIWP_Tools::verify_widget_config_signature( $raw_period, $raw_display, $raw_anonim, $raw_sig ) ) {
+					wp_die( 630 );
+				}
+				$period = $raw_period;
+				$display_mode = $raw_display;
+				$anonim = $raw_anonim;
 			} else {
-				wp_die( 632 );
+				if ( ! isset( $_POST['aiwp_number'] ) ) {
+					wp_die( 630 );
+				}
+				$widget_index = absint( wp_unslash( $_POST['aiwp_number'] ) );
+				if ( ! $widget_index || ! is_active_widget( false, 'aiwp-frontwidget-report-' . $widget_index, 'aiwp-frontwidget-report', true ) ) {
+					wp_die( 630 );
+				}
+				$options = get_option( 'widget_aiwp-frontwidget-report' );
+				if ( is_array( $options ) && isset( $options[ $widget_index ] ) && is_array( $options[ $widget_index ] ) ) {
+					$instance = $options[ $widget_index ];
+				} else {
+					wp_die( 632 );
+				}
+				$instance_period = isset( $instance['period'] ) ? $instance['period'] : '30daysAgo';
+				switch ( $instance_period ) { // make sure we have a valid request
+					case '7daysAgo' :
+						$period = '7daysAgo';
+						break;
+					case '14daysAgo' :
+						$period = '14daysAgo';
+						break;
+					default :
+						$period = '30daysAgo';
+						break;
+				}
+				$anonim = ! empty( $instance['anonim'] ) ? 1 : 0;
+				$display_mode = isset( $instance['display'] ) ? (int) $instance['display'] : 1;
 			}
-			$instance_period = isset( $instance['period'] ) ? $instance['period'] : '30daysAgo';
-			switch ( $instance_period ) { // make sure we have a valid request
-				case '7daysAgo' :
-					$period = '7daysAgo';
-					break;
-				case '14daysAgo' :
-					$period = '14daysAgo';
-					break;
-				default :
-					$period = '30daysAgo';
-					break;
-			}
-			$anonim = ! empty( $instance['anonim'] ) ? 1 : 0;
 			if ( ob_get_length() ) {
 				ob_clean();
 			}
@@ -148,7 +162,6 @@ if ( ! class_exists( 'AIWP_Frontend_Ajax' ) ) {
 			} else {
 				$this->aiwp->gapi_controller->timeshift = (int) current_time( 'timestamp' ) - time();
 			}
-			$display_mode = isset( $instance['display'] ) ? (int) $instance['display'] : 1;
 			$stats = $this->aiwp->gapi_controller->frontend_widget_stats_ga4( $projectId, $period, $anonim );
 			if ( 3 === $display_mode && is_array( $stats ) ) {
 				$stats[0] = array();

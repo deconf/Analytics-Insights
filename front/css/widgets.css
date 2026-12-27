@@ -208,3 +208,15 @@
 .widget_aiwp-frontwidget-report h2.widget-title {
 	margin-bottom: 6px;
 }
+
+.aiwp-block-wrap {
+	margin: 14px 0;
+	box-sizing: border-box;
+}
+
+.aiwp-block-title {
+	margin: 0 0 8px 0;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.35;
+}

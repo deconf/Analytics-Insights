@@ -21,10 +21,6 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 				// Items action
 				add_action( 'wp_ajax_aiwp_backend_item_reports', array( $this, 'ajax_item_reports' ) );
 			}
-			if ( current_user_can( 'manage_options' ) ) {
-				// Admin Widget action
-				add_action( 'wp_ajax_aiwp_dismiss_notices', array( $this, 'ajax_dismiss_notices' ) );
-			}
 		}
 
 		/**
@@ -57,7 +53,8 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 			if ( ! $filter_id && ! $this->aiwp->config->options['dashboard_widget'] ) {
 				wp_die( 631 );
 			}
-			if ( $filter_id && ( ! $this->aiwp->config->options['backend_item_reports'] || ! current_user_can( 'read_post', $filter_id ) || ( post_password_required( $filter_id ) && ! current_user_can( 'edit_post', $filter_id ) ) ) ) {
+			$allowed_pts = isset( $this->aiwp->config->options['backend_item_post_types'] ) ? (array) $this->aiwp->config->options['backend_item_post_types'] : array( 'post', 'page' );
+			if ( $filter_id && ( ! $this->aiwp->config->options['backend_item_reports'] || ! in_array( get_post_type( $filter_id ), $allowed_pts, true ) || ! current_user_can( 'read_post', $filter_id ) || ( post_password_required( $filter_id ) && ! current_user_can( 'edit_post', $filter_id ) ) ) ) {
 				wp_die( 631 );
 			}
 
@@ -115,26 +112,9 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 			} else {
 				$filter = false;
 			}
-			$results = array();
-			foreach ( $queries as $value ) {
-				$results[] = $this->aiwp->gapi_controller->get( $projectId, $value, $from, $to, $filter, $metric );
-			}
+			$results = $this->aiwp->gapi_controller->get_many( $projectId, $queries, $from, $to, $filter, $metric );
 			wp_send_json( $results );
 		}
 
-		/**
-		 * Ajax handler for dismissing Admin notices
-		 *
-		 * @return json|int
-		 */
-		public function ajax_dismiss_notices() {
-			if ( ! isset( $_POST['aiwp_security_dismiss_notices'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['aiwp_security_dismiss_notices'] ) ), 'aiwp_dismiss_notices' ) ) {
-				wp_die( 630 );
-			}
-			if ( ! current_user_can( 'manage_options' ) ) {
-				wp_die( 631 );
-			}
-			wp_die();
-		}
 	}
 }

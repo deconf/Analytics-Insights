@@ -15,12 +15,13 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 
 		public $options;
 
+		private $secrets_decrypted = false;
+
 		public function __construct() {
 			global $wp_version;
 
 			// Per-request timeouts are set directly in AIWP_GAPI_Controller
 
-			$this->option_keys_rename(); // Rename old option keys
 			/**
 			 * Get plugin options
 			 */
@@ -29,7 +30,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			/**
 			 * Clear expired cache using WP Cron
 			 */
-			if ( ! wp_next_scheduled( 'aiwp_expired_cache_hook' ) ) {
+			if ( is_admin() && ! wp_next_scheduled( 'aiwp_expired_cache_hook' ) ) {
 
 				/**
 				 * WP < 5.3.0 compatibility
@@ -92,21 +93,19 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'ga_hash_tracking',
 				'ga_event_tracking',
 				'ga_event_bouncerate',
-				'ga_anonymize_ip',
 				'ga_force_ssl',
 				'amp_tracking_analytics',
 				'amp_tracking_clientidapi',
 				'amp_tracking_tagmanager',
-				'optimize_tracking',
-				'optimize_pagehiding',
 				'trackingcode_infooter',
 				'trackingevents_infooter',
 				'ga_formsubmit_tracking',
 				'superadmin_tracking',
 				'ga_pagescrolldepth_tracking',
 				'tm_pagescrolldepth_tracking',
-				'ga_speed_samplerate',
 				'ga_user_samplerate',
+				'consent_url_passthrough',
+				'consent_ads_data_redaction',
 				'ga_event_precision',
 				'ga_optout',
 				'tm_optout',
@@ -117,6 +116,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'user_api',
 				'network_mode',
 				'api_backoff',
+				'cache_ver',
 			);
 			foreach ( $numerics as $key ) {
 				if ( isset( $options[ $key ] ) ) {
@@ -136,7 +136,8 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'maps_api_key',
 				'web_containerid',
 				'amp_containerid',
-				'optimize_containerid',
+				'consent_mode',
+				'consent_regions',
 				'ga_event_downloads',
 				'ga_event_affiliates',
 				'ecommerce_mode',
@@ -160,6 +161,20 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			if ( isset( $options['ga_samesite'] ) && ! in_array( $options['ga_samesite'], array( '', 'Strict', 'Lax', 'None' ), true ) ) {
 				$options['ga_samesite'] = '';
 			}
+			if ( isset( $options['consent_mode'] ) && ! in_array( $options['consent_mode'], array( 'disabled', 'advanced', 'basic' ), true ) ) {
+				$options['consent_mode'] = 'disabled';
+			}
+			if ( isset( $options['consent_regions'] ) ) {
+				$raw_regions = explode( ',', strtoupper( (string) $options['consent_regions'] ) );
+				$clean_regions = array();
+				foreach ( $raw_regions as $reg_token ) {
+					$reg_token = trim( $reg_token );
+					if ( 'EEA' === $reg_token || 'EU' === $reg_token || preg_match( '/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/', $reg_token ) ) {
+						$clean_regions[] = ( 'EU' === $reg_token ) ? 'EEA' : $reg_token;
+					}
+				}
+				$options['consent_regions'] = implode( ', ', array_values( array_unique( $clean_regions ) ) );
+			}
 			if ( isset( $options['ga_target_geomap'] ) ) {
 				$country_codes = AIWP_Tools::get_countrycodes();
 				if ( isset( $country_codes[ $options['ga_target_geomap'] ] ) ) {
@@ -168,7 +183,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 					$options['ga_target_geomap'] = 'None';
 				}
 			}
-			foreach ( array( 'web_containerid', 'amp_containerid', 'optimize_containerid' ) as $cid_key ) {
+			foreach ( array( 'web_containerid', 'amp_containerid' ) as $cid_key ) {
 				if ( isset( $options[ $cid_key ] ) && '' !== $options[ $cid_key ] ) {
 					$options[ $cid_key ] = preg_replace( '/[^a-zA-Z0-9\-_]/', '', $options[ $cid_key ] );
 				}
@@ -210,9 +225,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 					$options['ga_event_affiliates'] = $aff_pat;
 				}
 			}
-			if ( isset( $options['ga_speed_samplerate'] ) && ( $options['ga_speed_samplerate'] < 1 || $options['ga_speed_samplerate'] > 100 ) ) {
-				$options['ga_speed_samplerate'] = 1;
-			}
+
 			if ( isset( $options['ga_user_samplerate'] ) && ( $options['ga_user_samplerate'] < 1 || $options['ga_user_samplerate'] > 100 ) ) {
 				$options['ga_user_samplerate'] = 100;
 			}
@@ -243,10 +256,29 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 					$options[ $role_opt ] = $clean_roles;
 				}
 			}
+			if ( isset( $options['backend_item_post_types'] ) ) {
+				$clean_pts = array_values( array_unique( array_filter( array_map( 'sanitize_key', (array) $options['backend_item_post_types'] ) ) ) );
+				$clean_pts = array_values( array_diff( $clean_pts, array( 'attachment', 'revision', 'nav_menu_item' ) ) );
+				$options['backend_item_post_types'] = $clean_pts;
+			}
 			return $options;
 		}
 
+		public function ensure_secrets_decrypted() {
+			if ( $this->secrets_decrypted || ! is_array( $this->options ) ) {
+				return;
+			}
+			$this->secrets_decrypted = true;
+			if ( ! empty( $this->options['token'] ) ) {
+				$this->options['token'] = AIWP_Tools::decrypt_secret( $this->options['token'], true );
+			}
+			if ( ! empty( $this->options['client_secret'] ) ) {
+				$this->options['client_secret'] = AIWP_Tools::decrypt_secret( $this->options['client_secret'], false );
+			}
+		}
+
 		public function set_plugin_options( $network_settings = false ) {
+			$this->ensure_secrets_decrypted();
 			// Handle Network Mode
 			$options = $this->options;
 			$get_network_options = get_site_option( 'aiwp_network_options' );
@@ -267,6 +299,9 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 						$options['user_api'] = 0;
 						$network_options['network_mode'] = $this->options['network_mode'];
 						$network_options['superadmin_tracking'] = $this->options['superadmin_tracking'];
+						if ( isset( $this->options['cache_ver'] ) ) {
+							$network_options['cache_ver'] = (int) $this->options['cache_ver'];
+						}
 						if ( isset( $this->options['network_tableid'] ) ) {
 							$network_options['network_tableid'] = $this->options['network_tableid'];
 						}
@@ -307,29 +342,43 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			 * Get plugin options
 			 */
 			global $blog_id;
-			if ( ! get_option( 'aiwp_options' ) ) {
-				AIWP_Install::install();
+			$raw_options = get_option( 'aiwp_options' );
+			if ( ! $raw_options ) {
+				$this->option_keys_rename();
+				$raw_options = get_option( 'aiwp_options' );
+				if ( ! $raw_options ) {
+					AIWP_Install::install();
+					$raw_options = get_option( 'aiwp_options' );
+				}
 			}
-			$this->options = (array) json_decode( get_option( 'aiwp_options' ) );
-			if ( isset( $this->options['token'] ) && $this->options['token'] ) {
-				$this->options['token'] = AIWP_Tools::decrypt_secret( $this->options['token'], true );
+			$this->options = (array) json_decode( $raw_options );
+			$this->secrets_decrypted = false;
+
+			// Maintain Compatibility only when plugin version changes
+			$prevver = get_option( 'aiwp_version' );
+			if ( AIWP_CURRENT_VERSION != $prevver ) {
+				$this->option_keys_rename();
+				$this->ensure_secrets_decrypted();
+				$this->maintain_compatibility();
+			} else {
+				foreach ( array( 'access_front', 'access_back', 'track_exclude', 'ga4_webstreams_list' ) as $arr_key ) {
+					if ( ! isset( $this->options[ $arr_key ] ) || ! is_array( $this->options[ $arr_key ] ) ) {
+						$this->options[ $arr_key ] = array();
+					}
+				}
+				if ( ! isset( $this->options['backend_item_post_types'] ) || ! is_array( $this->options['backend_item_post_types'] ) ) {
+					$this->options['backend_item_post_types'] = array( 'post', 'page' );
+				}
+				if ( ! isset( $this->options['consent_mode'] ) ) {
+					$this->options['consent_mode'] = 'disabled';
+				}
 			}
-			if ( isset( $this->options['client_secret'] ) && $this->options['client_secret'] ) {
-				$this->options['client_secret'] = AIWP_Tools::decrypt_secret( $this->options['client_secret'], false );
-			}
-			// Maintain Compatibility
-			$this->maintain_compatibility();
+
 			// Handle Network Mode
 			if ( is_multisite() ) {
 				$get_network_options = get_site_option( 'aiwp_network_options' );
-				$network_options = (array) json_decode( $get_network_options );
-				if ( isset( $network_options['network_mode'] ) && ( $network_options['network_mode'] ) ) {
-					if ( isset( $network_options['token'] ) && $network_options['token'] ) {
-						$network_options['token'] = AIWP_Tools::decrypt_secret( $network_options['token'], true );
-					}
-					if ( isset( $network_options['client_secret'] ) && $network_options['client_secret'] ) {
-						$network_options['client_secret'] = AIWP_Tools::decrypt_secret( $network_options['client_secret'], false );
-					}
+				$network_options = $get_network_options ? (array) json_decode( $get_network_options ) : array();
+				if ( ! empty( $network_options['network_mode'] ) ) {
 					if ( ! is_network_admin() ) {
 						$assigned_profile = null;
 						$nw_streams = isset( $network_options['network_webstream'] ) ? (array) $network_options['network_webstream'] : array();
@@ -345,10 +394,18 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 						}
 						unset( $network_options['network_webstream'], $network_options['network_tableid'] );
 					}
+					$local_cver = isset( $this->options['cache_ver'] ) ? (int) $this->options['cache_ver'] : 0;
+					$net_cver = isset( $network_options['cache_ver'] ) ? (int) $network_options['cache_ver'] : 0;
 					$this->options = array_merge( $this->options, $network_options );
+					$this->options['cache_ver'] = max( $local_cver, $net_cver );
+					$this->secrets_decrypted = false;
 				} else {
 					$this->options['network_mode'] = 0;
 				}
+			}
+
+			if ( is_admin() ) {
+				$this->ensure_secrets_decrypted();
 			}
 		}
 
@@ -358,6 +415,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 
 			$prevver = get_option( 'aiwp_version' );
 			if ( ! $prevver ) {
+				$flag = true;
 				update_option( 'aiwp_version', AIWP_CURRENT_VERSION );
 			} elseif ( AIWP_CURRENT_VERSION != $prevver ) {
 				$flag = true;
@@ -406,9 +464,9 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'switch_profile', // V4.7
 								'amp_tracking_analytics', //v5.0
 								'amp_tracking_clientidapi', //v5.1.2
-								'optimize_tracking', //v5.0
-								'optimize_pagehiding', //v5.0
 								'amp_tracking_tagmanager', //v5.0
+								'consent_url_passthrough', //v6.5.2
+								'consent_ads_data_redaction', //v6.5.2
 								'trackingcode_infooter', //v5.0
 								'trackingevents_infooter', //v5.0
 								'ga_formsubmit_tracking', //v5.0
@@ -420,6 +478,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'ga_optout', //v5.2.3
 								'frontend_item_reports',
 								'tm_optout', //v5.3.1.2
+								'cache_ver', //v6.5.2
 			);
 			foreach ( $zeros as $key ) {
 				if ( ! isset( $this->options[$key] ) ) {
@@ -463,6 +522,11 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'backend_realtime_report', //v6.0.4
 								'ga_dnt_optout', //v6.3.10
 								'tm_dnt_optout', //v6.3.10
+								'optimize_tracking', //v6.5.2
+								'optimize_pagehiding', //v6.5.2
+								'optimize_containerid', //v6.5.2
+								'ga_speed_samplerate', //v6.5.2
+								'ga_anonymize_ip', //v6.5.2
 			);
 			foreach ( $unsets as $key ) {
 				if ( isset( $this->options[$key] ) ) {
@@ -478,7 +542,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'maps_api_key',  // v4.9.4
 								'web_containerid', // v5.0
 								'amp_containerid', // v5.0
-								'optimize_containerid', // v5.0
+								'consent_regions', // v6.5.2
 								'webstream_jail', // v5.5
 								'ga_target_geomap', // v5.5
 			);
@@ -489,8 +553,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				}
 			}
 
-			$ones = array( 	'ga_speed_samplerate',
-							'backend_item_reports', // v4.8
+			$ones = array( 	'backend_item_reports', // v4.8
 							'dashboard_widget', // v4.7
 			);
 			foreach ( $ones as $key ) {
@@ -551,6 +614,16 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				$flag = true;
 			}
 
+			if ( ! isset( $this->options['consent_mode'] ) ) { // v6.5.2
+				$this->options['consent_mode'] = 'disabled';
+				$flag = true;
+			}
+
+			if ( ! isset( $this->options['backend_item_post_types'] ) || ! is_array( $this->options['backend_item_post_types'] ) ) { // v6.5.2
+				$this->options['backend_item_post_types'] = array( 'post', 'page' );
+				$flag = true;
+			}
+
 			if ( '' == $this->options['ga_target_geomap'] ) {
 				$this->options['ga_target_geomap'] = 'None';
 				$flag = true;
@@ -565,6 +638,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			}
 
 			if ( $flag ) {
+				$this->options['cache_ver'] = time();
 				$this->set_plugin_options( false );
 			}
 
@@ -581,7 +655,6 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'ga_dash_userapi' => 'user_api',
 								'ga_dash_network' => 'network_mode',
 								'ga_dash_tableid_network' => 'network_tableid',
-								'ga_dash_anonim' => 'ga_anonymize_ip',
 								'ga_dash_excludesa' => 'superadmin_tracking',
 								'ga_track_exclude' => 'track_exclude',
 								'ga_dash_style' => 'theme_color',

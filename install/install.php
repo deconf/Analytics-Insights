@@ -23,7 +23,6 @@ class AIWP_Install {
 			$options['theme_color'] = '#1e73be';
 			$options['switch_profile'] = 0;
 			$options['tracking_type'] = 'ga4tracking';
-			$options['ga_anonymize_ip'] = 0;
 			$options['user_api'] = 0;
 			$options['ga_event_tracking'] = 0;
 			$options['ga_event_downloads'] = 'zip|mp3*|mpe*g|pdf|docx*|pptx*|xlsx*|rar*';
@@ -35,7 +34,6 @@ class AIWP_Install {
 			$options['ga_tracking_code'] = '';
 			$options['ga_enhanced_links'] = 0;
 			$options['network_mode'] = 0;
-			$options['ga_speed_samplerate'] = 1;
 			$options['ga_user_samplerate'] = 100;
 			$options['ga_event_bouncerate'] = 0;
 			$options['ga_crossdomain_tracking'] = 0;
@@ -49,6 +47,7 @@ class AIWP_Install {
 			$options['ga_aff_tracking'] = 0;
 			$options['ga_event_affiliates'] = '/out/';
 			$options['backend_item_reports'] = 1;
+			$options['backend_item_post_types'] = array( 'post', 'page' );
 			$options['frontend_item_reports'] = 0;
 			$options['dashboard_widget'] = 1;
 			$options['api_backoff'] = 0;
@@ -74,9 +73,6 @@ class AIWP_Install {
 			$options['trackingevents_infooter'] = 0;
 			$options['ecommerce_mode'] = 'disabled';
 			$options['ga_formsubmit_tracking'] = 0;
-			$options['optimize_tracking'] = 0;
-			$options['optimize_containerid'] = '';
-			$options['optimize_pagehiding'] = '';
 			$options['superadmin_tracking'] = 0;
 			$options['ga_pagescrolldepth_tracking'] = 0;
 			$options['tm_pagescrolldepth_tracking'] = 0;
@@ -84,8 +80,17 @@ class AIWP_Install {
 			$options['ga_force_ssl'] = 0;
 			$options['ga_optout'] = 0;
 			$options['tm_optout'] = 0;
+			$options['consent_mode'] = 'disabled';
+			$options['consent_url_passthrough'] = 0;
+			$options['consent_ads_data_redaction'] = 0;
+			$options['consent_regions'] = '';
+			$options['cache_ver'] = 1;
 
 			add_option( 'aiwp_options', wp_json_encode( $options ) );
 			add_option( 'aiwp_version', AIWP_CURRENT_VERSION );
+
+			if ( ! wp_next_scheduled( 'aiwp_expired_cache_hook' ) ) {
+				wp_schedule_event( time() + 86400, 'daily', 'aiwp_expired_cache_hook' );
+			}
 	}
 }

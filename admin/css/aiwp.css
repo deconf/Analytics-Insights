@@ -63,6 +63,8 @@
 	font-size: 13.5px !important;
 	font-weight: 500 !important;
 	color: #0f172a !important;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
 }
 
 /* Modern Settings Shell */
@@ -94,6 +96,7 @@
 	display: flex;
 	align-items: center;
 	gap: 14px;
+	min-width: 0;
 }
 
 .aiwp-brand-logo {
@@ -117,6 +120,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+	min-width: 0;
 }
 
 .aiwp-brand-title-row {
@@ -150,6 +154,8 @@
 	color: #64748b;
 	font-weight: 400;
 	margin: 0;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
 }
 
 .aiwp-topbar-actions {
@@ -248,6 +254,8 @@
 	flex-direction: column;
 	flex: 1 1 auto;
 	margin: 0;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .aiwp-card {
@@ -259,6 +267,8 @@
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .aiwp-card-body {
@@ -266,11 +276,17 @@
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 }
 
 .aiwp-card-body > table.aiwp-settings-options,
+.aiwp-card-body > table.aiwp-settings-logdata,
 .aiwp-card-body > div[id^="aiwp-"] {
 	margin-bottom: 20px;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .aiwp-card-footer {
@@ -445,10 +461,20 @@ td.aiwp-settings-info a:hover {
 	border-color: #e2e8f0;
 }
 
-#ga_speed_samplerate,
 #ga_user_samplerate,
 #ga_realtime_pages {
 	width: 82px;
+}
+
+#webstream_jail,
+.network_webstreams,
+#ga_target_geomap,
+.aiwp-settings-wrap input[size="40"],
+.aiwp-settings-wrap input[size="50"] {
+	width: 100%;
+	max-width: 460px;
+	box-sizing: border-box;
+	text-overflow: ellipsis;
 }
 
 /* Zero-Flicker Theme Color Picker Slot */
@@ -645,11 +671,15 @@ input.aiwp-settings-switchoo-checkbox:disabled + .aiwp-switch-slider {
 .aiwp-settings-wrap .switch-desc {
 	float: none;
 	margin: 0;
+	flex: 1 1 0%;
+	min-width: 0;
 	font-size: 13.5px;
 	font-weight: 500;
 	color: #1e293b;
 	line-height: 1.45;
 	cursor: pointer;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
 }
 
 .aiwp-settings-wrap .switch-desc::first-letter {
@@ -765,6 +795,64 @@ td.roles.aiwp-settings-title {
 	font-weight: 700;
 }
 
+.aiwp-stream-callout {
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	border-left: 3px solid #f59e0b;
+	border-radius: 10px;
+	padding: 14px 18px;
+	margin: 4px 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	box-sizing: border-box;
+}
+
+.aiwp-stream-callout-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.aiwp-stream-callout-icon {
+	width: 26px;
+	height: 26px;
+	border-radius: 6px;
+	background: #fef3c7;
+	color: #d97706;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.aiwp-stream-callout-title {
+	font-size: 13.5px;
+	font-weight: 700;
+	color: #92400e;
+	line-height: 1.35;
+	margin: 0;
+}
+.aiwp-stream-callout-actions {
+	margin-top: 8px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.aiwp-settings-wrap a.button.button-primary.aiwp-stream-callout-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	text-decoration: none;
+}
+
+.aiwp-settings-wrap a.button.button-primary.aiwp-stream-callout-btn svg {
+	flex-shrink: 0;
+}
+
 /* Buttons & Action Bars */
 .aiwp-btn-group {
 	display: flex;
@@ -836,6 +924,11 @@ table.aiwp-settings-logdata {
 pre.aiwp-settings-logdata {
 	white-space: pre-wrap;
 	word-wrap: break-word;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow-x: auto;
 	background: #f8fafc;
 	border: 1px solid #e2e8f0;
 	border-radius: 8px;
@@ -860,7 +953,7 @@ pre.aiwp-settings-logdata span {
 	margin: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
+	gap: 16px;
 	min-width: 0;
 }
 
@@ -870,130 +963,355 @@ pre.aiwp-settings-logdata span {
 	border-radius: 12px;
 	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 	overflow: hidden;
-}
-
-.aiwp-side-card-header {
-	margin: 0;
-	padding: 13px 18px;
-	background: #f8fafc;
-	border-bottom: 1px solid #f1f5f9;
-	font-size: 13.5px;
-	font-weight: 600;
-	color: #0f172a;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 }
 
 .aiwp-side-card-body {
 	padding: 16px 18px;
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	box-sizing: border-box;
 }
 
-.aiwp-tutorial-thumb {
-	display: block;
-	border-radius: 8px;
-	overflow: hidden;
-	border: 1px solid #e2e8f0;
-	transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.aiwp-tutorial-thumb:hover {
-	box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-}
-
-.aiwp-tutorial-thumb img {
+/* Card 1: Tutorial Hero Card */
+.aiwp-hero-media {
+	position: relative;
 	display: block;
 	width: 100%;
-	height: auto;
+	height: 144px;
+	background: linear-gradient(135deg, #091326 0%, #0f2557 52%, #1d5ce0 100%);
+	overflow: hidden;
+	text-decoration: none;
+	flex-shrink: 0;
 }
 
-.aiwp-side-item {
+.aiwp-hero-media:focus {
+	outline: none;
+	box-shadow: inset 0 0 0 2px #93c5fd;
+}
+
+.aiwp-hero-svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.aiwp-hero-badge {
+	position: absolute;
+	top: 12px;
+	left: 14px;
+	display: inline-block;
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.14);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	color: #f8fafc;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	line-height: 1.3;
+	text-transform: uppercase;
+}
+
+.aiwp-hero-play {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.18);
+	border: 1px solid rgba(255, 255, 255, 0.34);
+	box-shadow: 0 8px 20px rgba(9, 19, 38, 0.32);
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
 	display: flex;
-	align-items: flex-start;
-	gap: 12px;
+	align-items: center;
+	justify-content: center;
+	transition: transform 0.18s ease, background-color 0.18s ease;
 }
 
-.aiwp-side-item + .aiwp-side-item {
-	margin-top: 14px;
-	padding-top: 14px;
-	border-top: 1px solid #f1f5f9;
+.aiwp-hero-play svg {
+	margin-left: 2px;
 }
 
-.aiwp-side-icon {
-	width: 32px;
-	height: 32px;
+.aiwp-hero-media:hover .aiwp-hero-play {
+	transform: translate(-50%, -50%) scale(1.08);
+	background: rgba(255, 255, 255, 0.26);
+}
+
+#poststuff.aiwp .aiwp-hero-title,
+.aiwp-hero-title {
+	margin: 0 0 5px 0;
+	padding: 0;
+	font-size: 15px;
+	font-weight: 700;
+	color: #0f172a;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.aiwp-hero-desc {
+	margin: 0 0 14px 0;
+	font-size: 12.5px;
+	color: #64748b;
+	line-height: 1.48;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
+}
+
+.aiwp-hero-cta {
+	margin-top: auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 9px 14px;
+	border-radius: 8px;
+	background: #1d63ed;
+	color: #ffffff;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.35;
+	text-decoration: none;
+	box-shadow: 0 1px 2px rgba(29, 99, 237, 0.22);
+	transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aiwp-hero-cta:hover,
+.aiwp-hero-cta:focus {
+	background: #1552cc;
+	color: #ffffff;
+	box-shadow: 0 3px 8px rgba(29, 99, 237, 0.28);
+	outline: none;
+}
+
+.aiwp-ext-arrow {
+	flex-shrink: 0;
+	transition: transform 0.15s ease;
+}
+
+.aiwp-hero-cta:hover .aiwp-ext-arrow,
+.aiwp-side-btn-outline:hover .aiwp-ext-arrow {
+	transform: translate(1px, -1px);
+}
+
+/* Card 2: Review Card */
+.aiwp-review-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.aiwp-review-stars {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+
+.aiwp-review-badge {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: #eff6ff;
+	border: 1px solid #dbeafe;
+	color: #1d4ed8;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.aiwp-review-desc {
+	margin: 0 0 13px 0;
+	font-size: 12.5px;
+	color: #475569;
+	line-height: 1.5;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
+}
+
+.aiwp-side-btn-outline {
+	margin-top: auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 14px;
+	border-radius: 8px;
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	color: #0f172a;
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.35;
+	text-decoration: none;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.aiwp-side-btn-outline:hover,
+.aiwp-side-btn-outline:focus {
+	background: #f8fafc;
+	border-color: #94a3b8;
+	color: #1d63ed;
+	outline: none;
+}
+
+/* Card 3 & 4: Section Labels, Plugin Tiles & Social Pills */
+#poststuff.aiwp .aiwp-side-section-label,
+.aiwp-side-section-label {
+	margin: 0 0 11px 0;
+	padding: 0;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #64748b;
+	line-height: 1.3;
+	letter-spacing: 0.01em;
+}
+
+.aiwp-plugin-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.aiwp-plugin-tile {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	text-decoration: none;
+	min-width: 0;
+	box-sizing: border-box;
+	transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aiwp-plugin-tile:hover,
+.aiwp-plugin-tile:focus {
+	background: #ffffff;
+	border-color: #cbd5e1;
+	box-shadow: 0 3px 8px rgba(15, 23, 42, 0.05);
+	outline: none;
+}
+
+.aiwp-plugin-tile-icon {
+	width: 38px;
+	height: 38px;
+	border-radius: 9px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	background: transparent;
-	border: none;
+	overflow: hidden;
 }
 
-.aiwp-side-icon img {
-	width: 32px;
-	height: 32px;
+.aiwp-plugin-tile-icon img {
+	width: 28px;
+	height: 28px;
 	display: block;
 	object-fit: contain;
 }
 
-.aiwp-side-text {
-	font-size: 13px;
-	line-height: 1.5;
-	color: #475569;
-}
-
-.aiwp-side-text a {
-	color: #1d7cf7;
-	font-weight: 600;
-	text-decoration: none;
-}
-
-.aiwp-side-text a:hover {
-	text-decoration: underline;
-}
-
-.aiwp-social-stack {
+.aiwp-plugin-tile-content {
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1 1 0%;
+	min-width: 0;
+}
+
+.aiwp-plugin-tile-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: #0f172a;
+	line-height: 1.3;
+	transition: color 0.15s ease;
+}
+
+.aiwp-plugin-tile:hover .aiwp-plugin-tile-title {
+	color: #1d63ed;
+}
+
+.aiwp-plugin-tile-desc {
+	font-size: 11.5px;
+	color: #64748b;
+	line-height: 1.35;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
+}
+
+.aiwp-plugin-tile-arrow {
+	color: #94a3b8;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.aiwp-plugin-tile:hover .aiwp-plugin-tile-arrow {
+	color: #1d63ed;
+	transform: translate(1px, -1px);
+}
+
+.aiwp-social-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 10px;
 }
 
-.aiwp-social-btn {
+.aiwp-social-pill {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	border-radius: 7px;
+	justify-content: center;
+	gap: 7px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	color: #0f172a;
 	font-size: 12.5px;
 	font-weight: 600;
-	line-height: 1.4;
+	line-height: 1.3;
 	text-decoration: none;
-	transition: opacity 0.15s ease, transform 0.15s ease;
+	min-width: 0;
+	box-sizing: border-box;
+	transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.aiwp-social-btn .dashicons {
-	font-size: 16px;
-	width: 16px;
-	height: 16px;
-	line-height: 16px;
+.aiwp-social-pill:hover,
+.aiwp-social-pill:focus {
+	background: #f8fafc;
+	border-color: #94a3b8;
+	color: #0f172a;
+	box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
+	outline: none;
 }
 
-.aiwp-social-btn.is-youtube {
-	background: #dc2626;
-	color: #ffffff;
-}
-
-.aiwp-social-btn.is-x {
-	background: #0f172a;
-	color: #ffffff;
-}
-
-.aiwp-social-btn:hover,
-.aiwp-social-btn:focus {
-	color: #ffffff;
-	opacity: 0.9;
+.aiwp-social-icon {
+	flex-shrink: 0;
+	display: block;
 }
 
 /* Responsive Breakpoints */
-@media screen and (max-width: 1024px) {
+@media screen and (max-width: 1180px) {
 	#poststuff.aiwp.aiwp-layout-grid {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -1007,7 +1325,17 @@ pre.aiwp-settings-logdata span {
 
 @media screen and (max-width: 782px) {
 	.wrap.aiwp-settings-wrap {
-		margin-right: 10px;
+		margin: 12px 10px 24px 0;
+	}
+
+	.aiwp-topbar {
+		padding: 14px 16px;
+	}
+
+	.aiwp-status-pill {
+		max-width: 100%;
+		white-space: normal;
+		word-break: break-word;
 	}
 
 	.aiwp-card-body {
@@ -1025,20 +1353,75 @@ pre.aiwp-settings-logdata span {
 		padding: 0 12px;
 	}
 
+	table.aiwp-settings-options,
+	.aiwp-settings-options tbody,
 	.aiwp-settings-options tr,
-	.aiwp-settings-options td {
+	.aiwp-settings-options td,
+	table.aiwp-settings-logdata,
+	.aiwp-settings-logdata tbody,
+	.aiwp-settings-logdata tr,
+	.aiwp-settings-logdata td {
 		display: block;
 		width: 100% !important;
+		max-width: 100% !important;
+		min-width: 0 !important;
 		box-sizing: border-box;
 	}
 
-	td.aiwp-settings-title {
+	td.aiwp-settings-title,
+	td.aiwp-settings-title-s,
+	td.aiwp-settings-info {
+		padding-left: 0;
+		padding-right: 0;
 		padding-bottom: 4px;
+		overflow-wrap: anywhere;
+		word-wrap: break-word;
+	}
+
+	td.aiwp-settings-title:empty {
+		display: none;
+	}
+
+	.aiwp-toggle-row {
+		align-items: flex-start;
+		padding: 10px 8px;
+	}
+
+	.aiwp-switch {
+		margin-top: 1px;
+	}
+
+	.aiwp-settings-wrap select,
+	.aiwp-settings-wrap input[type="text"]:not(.wp-color-picker):not(#ga_cookieexpires),
+	.aiwp-settings-wrap input[type="password"] {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.aiwp-settings-wrap .button.button-primary,
+	.aiwp-settings-wrap .button.button-secondary {
+		max-width: 100%;
+		white-space: normal;
+		height: auto;
+		text-align: center;
 	}
 
 	.aiwp-stream-card,
 	#poststuff.aiwp #postbox-container-1.aiwp-sidebar-col,
 	.aiwp-sidebar-col {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.aiwp-stream-callout {
+		padding: 12px 14px;
+		gap: 10px;
+	}
+}
+
+@media screen and (max-width: 380px) {
+	.aiwp-social-grid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }

@@ -41,8 +41,16 @@ if ( ! defined( 'ABSPATH' ) )
 
 			private $revoke_uri;
 
-			public function __construct() {
+			private $cache_only = false;
+
+			public function __construct( $cache_only = false ) {
+				$this->cache_only = (bool) $cache_only;
 				$this->aiwp = AIWP();
+				if ( $this->cache_only ) {
+					$this->quotauser = 'u' . get_current_user_id() . 's' . get_current_blog_id();
+					return;
+				}
+				$this->aiwp->config->ensure_secrets_decrypted();
 				$this->quotauser = 'u' . get_current_user_id() . 's' . get_current_blog_id();
 				$security = wp_create_nonce( 'aiwp_state' );
 
@@ -159,7 +167,11 @@ if ( ! defined( 'ABSPATH' ) )
 				}
 				$challenge = ( isset( $token['challenge'] ) && '' != $token['challenge'] ) ? $token['challenge'] : '';
 				$created = isset( $token['created'] ) ? (int) $token['created'] : 0;
-				if ( ! $token || ! isset( $token['expires_in'] ) || ( $created + ( (int) $token['expires_in'] - 30 ) ) < time() ) {
+				if ( ! $token || ! isset( $token['expires_in'] ) || ( $created + ( (int) $token['expires_in'] - 60 ) ) < time() ) {
+					$has_lock = AIWP_Tools::acquire_lock( 'oauth_refresh', 15 );
+					if ( ! $has_lock && ! empty( $token['access_token'] ) && isset( $token['expires_in'] ) && ( $created + (int) $token['expires_in'] ) > time() ) {
+						return true;
+					}
 					// @formatter:off
 					$post_data = array(
 						'client_id' => $this->client_id,
@@ -175,6 +187,9 @@ if ( ! defined( 'ABSPATH' ) )
 						$token_uri = $challenge ? 'https://oauth2.googleapis.com/token' : AIWP_ENDPOINT_URL . 'aiwp-token.php';
 					}
 					$response = wp_remote_post( $token_uri, $request_args );
+					if ( $has_lock ) {
+						AIWP_Tools::release_lock( 'oauth_refresh' );
+					}
 					if ( is_wp_error( $response ) ) {
 						$timeout = $this->get_timeouts();
 						AIWP_Tools::set_error( $response, $timeout );
@@ -479,7 +494,7 @@ if ( ! defined( 'ABSPATH' ) )
 			 * @return string
 			 */
 			public function get_serial( $serial ) {
-				return sprintf( "%u", crc32( $serial ) );
+				return substr( md5( (string) $serial ), 0, 16 );
 			}
 
 			/**
@@ -499,171 +514,439 @@ if ( ! defined( 'ABSPATH' ) )
 			 *            $serial
 			 * @return 			int
 			 */
-			private function handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial ) {
-
-				if ( 'today' == $from ) {
-					$interval = 'hourly';
-				} else {
-					$interval = 'daily';
-				}
-				$transient = AIWP_Tools::get_cache( $serial );
-				if ( false === $transient ) {
-					if ( $this->api_errors_handler() ) {
-						return $this->api_errors_handler();
-					}
-					$projectIdArr = explode( '/dataStreams/', $projectId );
-					$projectId = $projectIdArr[0];
-					if ( ! preg_match( '/^properties\/[0-9]+$/', $projectId ) ) {
-						return 626;
-					}
-					$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $projectId . ':runReport';
-					$quotauser = $this->get_serial( $this->quotauser . $projectId );
-					$api_url = $api_url . '?quotaUser=' . $quotauser;
-					$token = (array) $this->aiwp->config->options['token'];
-					if ( isset( $token['access_token'] ) ) {
-						$access_token = $token['access_token'];
-					} else {
-						return 624;
-					}
-					// @formatter:off
-					$headers = array(
-						'Authorization' => 'Bearer ' . $access_token,
-						'Content-Type' => 'application/json',
-					);
-					// @formatter:on
-					$request_body = array( 'dateRanges' => array( 'startDate' => $from, 'endDate' => $to ) );
-					if ( is_array( $metrics ) ) {
-						$request_body['metrics'] = array();
-						foreach ( $metrics as $metric ) {
-							$metric = AIWP_Tools::ga3_ga4_mapping( $metric );
-							$request_body['metrics'][] = array( 'name' => $metric );
-						}
-					} else {
-						$metric = AIWP_Tools::ga3_ga4_mapping( $metrics );
-						$request_body['metrics'] = array();
+			private function build_ga4_report_request( $from, $to, $metrics, $dimensions, $sortby, $filters, $limit = 0 ) {
+				$request_body = array(
+					'dateRanges' => array(
+						array(
+							'startDate' => $from,
+							'endDate'   => $to,
+						),
+					),
+				);
+				if ( is_array( $metrics ) ) {
+					$request_body['metrics'] = array();
+					foreach ( $metrics as $metric ) {
+						$metric = AIWP_Tools::ga3_ga4_mapping( $metric );
 						$request_body['metrics'][] = array( 'name' => $metric );
 					}
-					$request_body['metricAggregations'] = 'TOTAL';
-					$request_body['keepEmptyRows'] = 'true';
-					if ( $dimensions ) {
-						if ( is_array( $dimensions ) ) {
-							$request_body['dimensions'] = array();
-							foreach ( $dimensions as $dimension ) {
-								$dimension = AIWP_Tools::ga3_ga4_mapping( $dimension );
-								$request_body['dimensions'][] = array( 'name' => $dimension );
-							}
-						} else {
-							$dimension = AIWP_Tools::ga3_ga4_mapping( $dimensions );
-							$request_body['dimensions'] = array();
+				} else {
+					$metric = AIWP_Tools::ga3_ga4_mapping( $metrics );
+					$request_body['metrics'] = array( array( 'name' => $metric ) );
+				}
+				$request_body['metricAggregations'] = array( 'TOTAL' );
+				$request_body['keepEmptyRows'] = true;
+				if ( $dimensions ) {
+					if ( is_array( $dimensions ) ) {
+						$request_body['dimensions'] = array();
+						foreach ( $dimensions as $dimension ) {
+							$dimension = AIWP_Tools::ga3_ga4_mapping( $dimension );
 							$request_body['dimensions'][] = array( 'name' => $dimension );
 						}
-					}
-					if ( $filters ) {
-						if ( count( $filters ) === 1 ) {
-							$filter = $filters[0];
-							$filter[0] = AIWP_Tools::ga3_ga4_mapping( $filter[0] );
-							$fieldName = $filter[0];
-							$filterMatch = $filter[1];
-							$filterValue = $filter[2];
-							$filterData = array( 'fieldName' => $fieldName, 'stringFilter' => array( 'matchType' => $filterMatch, 'value' => $filterValue ) );
-							if ( $filter[3] ) {
-								$request_body['dimensionFilter']['notExpression']['filter'] = $filterData;
-							} else {
-								$request_body['dimensionFilter']['filter'] = $filterData;
-							}
-						} else {
-							$filterExpressions = array();
-							foreach ( $filters as $filter ) {
-								$filter[0] = AIWP_Tools::ga3_ga4_mapping( $filter[0] );
-								$fieldName = $filter[0];
-								$filterMatch = $filter[1];
-								$filterValue = $filter[2];
-								$filterData = array( 'fieldName' => $fieldName, 'stringFilter' => array( 'matchType' => $filterMatch, 'value' => $filterValue ) );
-								if ( $filter[3] ) {
-									$notExpression = array();
-									$notExpression['notExpression'] = array( 'filter' => $filterData );
-									$filterExpressions[] = $notExpression;
-								} else {
-									$filterExpressions[] = array( 'filter' => $filterData );
-								}
-								$request_body['dimensionFilter']['andGroup'] = array( 'expressions' => $filterExpressions );
-							}
-						}
-					}
-					if ( $sortby ) {
-						$metric = AIWP_Tools::ga3_ga4_mapping( $metrics );
-						$metricName = $metric;
-						$desc = true;
-						$orderCriteria = array( 'metricName' => $metricName );
-						$request_body['orderBys']['metric'] = $orderCriteria;
-						$request_body['orderBys']['desc'] = $desc;
 					} else {
-						if ( is_array( $dimensions ) ) {
-							$dimension = AIWP_Tools::ga3_ga4_mapping( $dimensions[0] );
-							$dimensionName = $dimension;
-							$orderType = 'NUMERIC';
-							$desc = false;
-							$orderCriteria = array( 'dimensionName' => $dimensionName, 'orderType' => $orderType );
-							$request_body['orderBys']['dimension'] = $orderCriteria;
-							$request_body['orderBys']['desc'] = $desc;
+						$dimension = AIWP_Tools::ga3_ga4_mapping( $dimensions );
+						$request_body['dimensions'] = array( array( 'name' => $dimension ) );
+					}
+				}
+				if ( $filters ) {
+					if ( count( $filters ) === 1 ) {
+						$filter = $filters[0];
+						$fieldName = AIWP_Tools::ga3_ga4_mapping( $filter[0] );
+						$filterData = array(
+							'fieldName'    => $fieldName,
+							'stringFilter' => array(
+								'matchType' => $filter[1],
+								'value'     => $filter[2],
+							),
+						);
+						if ( $filter[3] ) {
+							$request_body['dimensionFilter']['notExpression']['filter'] = $filterData;
+						} else {
+							$request_body['dimensionFilter']['filter'] = $filterData;
+						}
+					} else {
+						$filterExpressions = array();
+						foreach ( $filters as $filter ) {
+							$fieldName = AIWP_Tools::ga3_ga4_mapping( $filter[0] );
+							$filterData = array(
+								'fieldName'    => $fieldName,
+								'stringFilter' => array(
+									'matchType' => $filter[1],
+									'value'     => $filter[2],
+								),
+							);
+							if ( $filter[3] ) {
+								$filterExpressions[] = array( 'notExpression' => array( 'filter' => $filterData ) );
+							} else {
+								$filterExpressions[] = array( 'filter' => $filterData );
+							}
+						}
+						$request_body['dimensionFilter']['andGroup'] = array( 'expressions' => $filterExpressions );
+					}
+				}
+				if ( $sortby ) {
+					$metricName = AIWP_Tools::ga3_ga4_mapping( $metrics );
+					$request_body['orderBys'] = array(
+						array(
+							'metric' => array( 'metricName' => $metricName ),
+							'desc'   => true,
+						),
+					);
+				} else if ( is_array( $dimensions ) ) {
+					$dimensionName = AIWP_Tools::ga3_ga4_mapping( $dimensions[0] );
+					$request_body['orderBys'] = array(
+						array(
+							'dimension' => array(
+								'dimensionName' => $dimensionName,
+								'orderType'     => 'NUMERIC',
+							),
+							'desc'      => false,
+						),
+					);
+				}
+				if ( $limit > 0 ) {
+					$request_body['limit'] = (int) $limit;
+				}
+				return $request_body;
+			}
+
+			private function parse_ga4_report_response( $response_data, $serial, $interval ) {
+				if ( isset( $response_data['rows'] ) && is_array( $response_data['rows'] ) ) {
+					$data = array(
+						'values' => array(),
+						'totals' => 0,
+					);
+					foreach ( $response_data['rows'] as $row ) {
+						$values = array();
+						if ( isset( $row['dimensionValues'][0] ) ) {
+							foreach ( $row['dimensionValues'] as $item ) {
+								$values[] = $item['value'];
+							}
+						}
+						if ( isset( $row['metricValues'][0] ) ) {
+							foreach ( $row['metricValues'] as $item ) {
+								$values[] = $item['value'];
+							}
+						}
+						$data['values'][] = $values;
+					}
+					if ( isset( $response_data['totals'][0]['metricValues'][0]['value'] ) ) {
+						$data['totals'] = $response_data['totals'][0]['metricValues'][0]['value'];
+					}
+					AIWP_Tools::set_cache( $serial, $data, $this->get_timeouts( $interval ) );
+					return $data;
+				}
+				$empty_ttl = min( 300, max( 60, (int) $this->get_timeouts( $interval ) ) );
+				$empty_data = array(
+					'values' => array(),
+					'totals' => 0,
+				);
+				AIWP_Tools::set_cache( $serial, $empty_data, $empty_ttl );
+				return $empty_data;
+			}
+
+			private function record_ga4_error( $error_node ) {
+				$reason = isset( $error_node['details'][0]['reason'] ) ? $error_node['details'][0]['reason'] : '';
+				$interval = ( 'dailyLimitExceeded' === $reason || 'quotaExceeded' === $reason ) ? 'midnight' : '';
+				$timeout = $this->get_timeouts( $interval );
+				$error = new WP_Error();
+				if ( isset( $error_node['code'] ) && isset( $error_node['status'] ) ) {
+					$error->add( $error_node['code'], $error_node['message'], array( $error_node['status'], 'trying to refresh token' ) );
+				} else if ( isset( $error_node['code'] ) && isset( $error_node['message'] ) ) {
+					$error->add( $error_node['code'], $error_node['message'], 'trying to verify site' );
+				} else {
+					$error->add( 600, 'GA4 API error' );
+				}
+				AIWP_Tools::set_error( $error, $timeout );
+				return $error->get_error_code();
+			}
+
+			private function handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit = 0 ) {
+				$interval = ( 'today' == $from ) ? 'hourly' : 'daily';
+				$transient = AIWP_Tools::get_cache( $serial );
+				if ( false === $transient ) {
+					$api_error = $this->api_errors_handler();
+					if ( $api_error ) {
+						return $api_error;
+					}
+					$has_lock = AIWP_Tools::acquire_lock( 'rep_' . $serial, 15 );
+					if ( ! $has_lock ) {
+						$stale = AIWP_Tools::get_cache( $serial, 120 );
+						if ( false !== $stale ) {
+							return $stale;
 						}
 					}
-					$request_body_json = json_encode( $request_body );
-					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
+					$projectIdArr = explode( '/dataStreams/', $projectId );
+					$cleanProjectId = $projectIdArr[0];
+					if ( ! preg_match( '/^properties\/[0-9]+$/', $cleanProjectId ) ) {
+						if ( $has_lock ) {
+							AIWP_Tools::release_lock( 'rep_' . $serial );
+						}
+						return 626;
+					}
+					$token = (array) $this->aiwp->config->options['token'];
+					if ( empty( $token['access_token'] ) ) {
+						if ( $has_lock ) {
+							AIWP_Tools::release_lock( 'rep_' . $serial );
+						}
+						return 624;
+					}
+					$quotauser = $this->get_serial( $this->quotauser . $cleanProjectId );
+					$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $cleanProjectId . ':runReport?quotaUser=' . $quotauser;
+					// @formatter:off
+					$headers = array(
+						'Authorization' => 'Bearer ' . $token['access_token'],
+						'Content-Type'  => 'application/json',
+					);
+					// @formatter:on
+					$request_body = $this->build_ga4_report_request( $from, $to, $metrics, $dimensions, $sortby, $filters, $limit );
+					$args = array(
+						'timeout' => 15,
+						'headers' => $headers,
+						'body'    => wp_json_encode( $request_body ),
+					);
 					$response = wp_remote_post( $api_url, $args );
+					if ( $has_lock ) {
+						AIWP_Tools::release_lock( 'rep_' . $serial );
+					}
 					if ( is_wp_error( $response ) ) {
 						$timeout = $this->get_timeouts();
 						AIWP_Tools::set_error( $response, $timeout );
 						return $response->get_error_code();
-					} else {
-						$response_body = wp_remote_retrieve_body( $response );
-						$response_data = json_decode( $response_body, true );
-						if ( isset( $response_data['error'] ) ) {
-							$timeout = $this->get_timeouts();
-							$error = new WP_Error();
-							if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['status'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], array( $response_data['error']['status'], 'trying to refresh token' ) );
-							} else if ( isset( $response_data['error'] ) && isset( $response_data['error_description'] ) ) {
-								$error->add( $response_data['error'], $response_data['error_description'], 'trying to refresh token' );
-							} else if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['message'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], 'trying to verify site' );
-							}
-							AIWP_Tools::set_error( $error, $timeout );
-							return $error->get_error_code();
-						}
-						if ( isset( $response_data['rows'] ) ) {
-							$data['values'] = array();
-							foreach ( $response_data['rows'] as $row ) {
-								$values = array();
-								if ( isset( $row['dimensionValues'][0] ) ) {
-									foreach ( $row['dimensionValues'] as $item ) {
-										$values[] = $item['value'];
-									}
-								}
-								if ( isset( $row['metricValues'][0] ) ) {
-									foreach ( $row['metricValues'] as $item ) {
-										$values[] = $item['value'];
-									}
-								}
-								$data['values'][] = $values;
-							}
-							$data['totals'] = 0;
-							if ( isset( $response_data['totals'][0]['metricValues'][0]['value'] ) ) {
-								$data['totals'] = $response_data['totals'][0]['metricValues'][0]['value'];
-							}
-							AIWP_Tools::set_cache( $serial, $data, $this->get_timeouts( $interval ) );
-						} else {
-							return 621;
-						}
 					}
+					$response_body = wp_remote_retrieve_body( $response );
+					$response_data = json_decode( $response_body, true );
+					if ( isset( $response_data['error'] ) ) {
+						return $this->record_ga4_error( $response_data['error'] );
+					}
+					$data = $this->parse_ga4_report_response( $response_data, $serial, $interval );
 				} else {
 					$data = $transient;
 				}
-				if ( ! empty( $this->aiwp->config->options['api_backoff'] ) ) {
+				if ( ! $this->cache_only && ! empty( $this->aiwp->config->options['api_backoff'] ) ) {
 					$this->aiwp->config->options['api_backoff'] = 0;
 					$this->aiwp->config->set_plugin_options();
 				}
 				return $data;
+			}
+
+			private function collect_batch_specs_ga4( $projectId, $queries, $from, $to, $filter, $metric ) {
+				$specs = array();
+				$interval = ( 'today' == $from ) ? 'hourly' : 'daily';
+				$table_limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$page_filter = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : false;
+
+				foreach ( $queries as $query ) {
+					if ( in_array( $query, array( 'sessions', 'users', 'organicSearches', 'visitBounceRate', 'pageviews', 'uniquePageviews' ), true ) ) {
+						$m = 'ga:' . $query;
+						if ( 'today' == $from || 'yesterday' == $from ) {
+							$d = 'ga:hour';
+						} else if ( '365daysAgo' == $from || '1095daysAgo' == $from ) {
+							$d = array( 'ga:year', 'ga:month' );
+						} else {
+							$d = array( 'ga:date', 'ga:dayOfWeekName' );
+						}
+						$s = 'qr2_' . $this->get_serial( $projectId . $from . $m . $filter );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, $d, false, $page_filter, 0 ),
+						);
+					} else if ( 'bottomstats' === $query ) {
+						$m_list = array(
+							'ga:sessions',
+							'ga:users',
+							'ga:pageviews',
+							'ga:BounceRate',
+							'averageSessionDuration',
+							'ga:pageviewsPerSession',
+							'engagedSessions',
+							'userEngagementDuration',
+						);
+						$s1 = 'qr30_' . $this->get_serial( $projectId . $from . $filter );
+						$specs[ $s1 ] = array(
+							'serial'   => $s1,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m_list, false, false, $page_filter, 0 ),
+						);
+						$s2 = 'qr9_' . $this->get_serial( $projectId . $from . 'channelGrouping' . $filter . 'ga:sessions' );
+						$specs[ $s2 ] = array(
+							'serial'   => $s2,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, 'ga:sessions', 'ga:channelGrouping', '-ga:sessions', $page_filter, 50 ),
+						);
+					} else if ( 'channelGrouping' === $query || 'deviceCategory' === $query ) {
+						$m = 'ga:' . $metric;
+						$s = 'qr8_' . $this->get_serial( $projectId . $from . $query . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:' . $query, '-' . $m, $page_filter, 30 ),
+						);
+					} else if ( in_array( $query, array( 'medium', 'visitorType', 'socialNetwork', 'source', 'browser', 'operatingSystem', 'screenResolution', 'mobileDeviceBranding' ), true ) ) {
+						$m = 'ga:' . $metric;
+						$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+						if ( 'source' === $query ) {
+							$f[] = array( 'ga:medium', 'EXACT', 'organic', false );
+						} else {
+							$f[] = array( 'ga:' . $query, 'EXACT', '(not set)', true );
+						}
+						$s = 'qr10_' . $this->get_serial( $projectId . $from . $query . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:' . $query, '-' . $m, $f, 20 ),
+						);
+					} else if ( 'contentpages' === $query ) {
+						$m = 'ga:' . $metric;
+						$s = 'qr4_' . $this->get_serial( $projectId . $from . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:pageTitle', '-' . $m, $page_filter, $table_limit ),
+						);
+					} else if ( 'referrers' === $query ) {
+						$m = 'ga:' . $metric;
+						$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+						$f[] = array( 'ga:medium', 'EXACT', 'referral', false );
+						$s = 'qr5_' . $this->get_serial( $projectId . $from . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:source', '-' . $m, $f, $table_limit ),
+						);
+					} else if ( 'searches' === $query ) {
+						$m = 'ga:' . $metric;
+						$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+						$f[] = array( 'ga:medium', 'EXACT', 'organic', false );
+						$s = 'qr6_' . $this->get_serial( $projectId . $from . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:source', '-' . $m, $f, $table_limit ),
+						);
+					} else if ( 'locations' === $query ) {
+						$m = 'ga:' . $metric;
+						$d = 'ga:country';
+						$s = 'qr7_' . $this->get_serial( $projectId . $from . $filter . $metric . $d );
+						$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+						if ( 'None' !== $this->aiwp->config->options['ga_target_geomap'] ) {
+							$d = array( 'ga:city', 'ga:region' );
+							$f[] = array( 'ga:country', 'EXACT', $this->aiwp->config->options['ga_target_geomap'], false );
+							$s = 'qr7_' . $this->get_serial( $projectId . $from . $this->aiwp->config->options['ga_target_geomap'] . $filter . $metric );
+						}
+						if ( empty( $f ) ) {
+							$f = false;
+						}
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, $d, '-' . $m, $f, $table_limit ),
+						);
+					} else if ( '404errors' === $query ) {
+						$m = 'ga:' . $metric;
+						$d = array( 'ga:pagePath', 'ga:fullReferrer', 'ga:pageTitle' );
+						$f404 = $this->aiwp->config->options['pagetitle_404'];
+						$f = array( array( 'ga:pageTitle', 'CONTAINS', $f404, false ) );
+						$s = 'qr404_' . $this->get_serial( $projectId . $from . $f404 . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, $d, '-' . $m, $f, $table_limit ),
+						);
+					}
+				}
+				return $specs;
+			}
+
+			public function get_from_cache_only( $projectId, $queries, $from = false, $to = false, $filter = '', $metric = 'sessions' ) {
+				if ( empty( $projectId ) || 'Disabled' == $projectId || empty( $queries ) || in_array( 'realtime', $queries, true ) ) {
+					return null;
+				}
+				$specs = $this->collect_batch_specs_ga4( $projectId, $queries, $from, $to, $filter, $metric );
+				if ( empty( $specs ) ) {
+					return null;
+				}
+				foreach ( $specs as $serial => $spec ) {
+					$cached_entry = AIWP_Tools::get_cache( $serial );
+					if ( false === $cached_entry || ! is_array( $cached_entry ) || ! isset( $cached_entry['values'] ) || ! is_array( $cached_entry['values'] ) ) {
+						return null;
+					}
+				}
+				$results = array();
+				foreach ( $queries as $value ) {
+					$item = $this->get( $projectId, $value, $from, $to, $filter, $metric );
+					if ( ! is_array( $item ) ) {
+						return null;
+					}
+					$results[] = $item;
+				}
+				return $results;
+			}
+
+			public function get_many( $projectId, $queries, $from = false, $to = false, $filter = '', $metric = 'sessions' ) {
+				if ( empty( $projectId ) || '' == $projectId || 'Disabled' == $projectId ) {
+					wp_die( 626 );
+				}
+				if ( count( $queries ) > 1 || ( isset( $queries[0] ) && 'bottomstats' === $queries[0] ) ) {
+					$specs = $this->collect_batch_specs_ga4( $projectId, $queries, $from, $to, $filter, $metric );
+					$missing = array();
+					foreach ( $specs as $serial => $spec ) {
+						if ( false === AIWP_Tools::get_cache( $serial ) ) {
+							$missing[] = $spec;
+						}
+					}
+					if ( count( $missing ) >= 2 && ! $this->api_errors_handler() ) {
+						$projectIdArr = explode( '/dataStreams/', $projectId );
+						$cleanProjectId = $projectIdArr[0];
+						$token = (array) $this->aiwp->config->options['token'];
+						if ( preg_match( '/^properties\/[0-9]+$/', $cleanProjectId ) && ! empty( $token['access_token'] ) ) {
+							$quotauser = $this->get_serial( $this->quotauser . $cleanProjectId );
+							$batch_url = 'https://analyticsdata.googleapis.com/v1beta/' . $cleanProjectId . ':batchRunReports?quotaUser=' . $quotauser;
+							$headers = array(
+								'Authorization' => 'Bearer ' . $token['access_token'],
+								'Content-Type'  => 'application/json',
+							);
+							foreach ( array_chunk( $missing, 5 ) as $chunk ) {
+								if ( count( $chunk ) < 2 ) {
+									break;
+								}
+								$serials = array();
+								$reqs = array();
+								foreach ( $chunk as $spec_item ) {
+									$serials[] = $spec_item['serial'];
+									$reqs[] = $spec_item['req'];
+								}
+								$lock_id = 'batch_' . md5( implode( ',', $serials ) );
+								$has_lock = AIWP_Tools::acquire_lock( $lock_id, 15 );
+								if ( ! $has_lock ) {
+									continue;
+								}
+								$resp = wp_remote_post( $batch_url, array( 'timeout' => 15, 'headers' => $headers, 'body' => wp_json_encode( array( 'requests' => $reqs ) ) ) );
+								AIWP_Tools::release_lock( $lock_id );
+								if ( is_wp_error( $resp ) ) {
+									AIWP_Tools::set_error( $resp, $this->get_timeouts() );
+									break;
+								}
+								$resp_data = json_decode( wp_remote_retrieve_body( $resp ), true );
+								if ( isset( $resp_data['error'] ) ) {
+									$this->record_ga4_error( $resp_data['error'] );
+									break;
+								}
+								if ( isset( $resp_data['reports'] ) && is_array( $resp_data['reports'] ) ) {
+									foreach ( $chunk as $idx => $spec ) {
+										$rep_item = isset( $resp_data['reports'][ $idx ] ) ? $resp_data['reports'][ $idx ] : array();
+										$this->parse_ga4_report_response( $rep_item, $spec['serial'], $spec['interval'] );
+									}
+								}
+							}
+						}
+					}
+				}
+				$results = array();
+				foreach ( $queries as $value ) {
+					$results[] = $this->get( $projectId, $value, $from, $to, $filter, $metric );
+				}
+				return $results;
 			}
 
 			/**
@@ -724,8 +1007,8 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( $dayorhour, $title ) );
 				if ( 'today' == $from || 'yesterday' == $from ) {
@@ -839,7 +1122,17 @@ if ( ! defined( 'ABSPATH' ) )
 					return $data;
 				}
 				if ( empty( $data['values'] ) || ! isset( $data['values'][0] ) || ! is_array( $data['values'][0] ) ) {
-					return 621;
+					return array(
+						number_format_i18n( 0 ),
+						number_format_i18n( 0 ),
+						number_format_i18n( 0 ),
+						number_format_i18n( 0, 2 ) . '%',
+						'00:00:00',
+						number_format_i18n( 0, 2 ),
+						number_format_i18n( 0 ),
+						number_format_i18n( 0 ),
+						'00:00:00',
+					);
 				}
 				$aiwp_data = $data['values'][0];
 				// i18n support
@@ -861,7 +1154,7 @@ if ( ! defined( 'ABSPATH' ) )
 					$filters = false;
 				}
 				$serial = 'qr9_' . $this->get_serial( $projectId . $from . 'channelGrouping' . $filter . 'ga:sessions' );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, 50 );
 				$organic = 0;
 				if ( isset( $data['values'] ) && !empty( $data['values'] ) ) {
 					foreach ( $data['values'] as $row ) {
@@ -913,12 +1206,13 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( empty( $filters ) ) {
 					$filters = false;
 				}
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( esc_html( $title ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
@@ -954,12 +1248,13 @@ if ( ! defined( 'ABSPATH' ) )
 					$filters = false;
 				}
 				$serial = 'qr4_' . $this->get_serial( $projectId . $from . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( esc_html( __( "Pages", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
@@ -993,17 +1288,18 @@ if ( ! defined( 'ABSPATH' ) )
 					$filters = false;
 				}
 				$serial = 'qr8_' . $this->get_serial( $projectId . $from . $query . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, 30 );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
+				$org_total = isset( $data['totals'] ) ? (int) $data['totals'] : 0;
 				$block = ( 'channelGrouping' == $query ) ? __( "Channels", 'analytics-insights' ) : __( "Devices", 'analytics-insights' );
 				$lbl_style = 'color:#334155;font-size:11.5px;font-weight:500;line-height:1.3;';
 				$val_style = 'color:#0f172a;font-size:15px;font-weight:700;margin-top:2px;';
-				$root_node = '<div style="' . $lbl_style . '">' . esc_html( $block ) . '</div><div style="' . $val_style . '">' . (int) $data['totals'] . '</div>';
+				$root_node = '<div style="' . $lbl_style . '">' . esc_html( $block ) . '</div><div style="' . $val_style . '">' . $org_total . '</div>';
 				$aiwp_data = array( array( $root_node, '' ) );
 				foreach ( $data['values'] as $row ) {
 					$shrink = explode( ' ', $row[0] );
@@ -1039,12 +1335,13 @@ if ( ! defined( 'ABSPATH' ) )
 					$filters[] = array( 'ga:medium', 'EXACT', 'referral', false );
 				}
 				$serial = 'qr5_' . $this->get_serial( $projectId . $from . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( esc_html( __( "Referrers", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
@@ -1077,12 +1374,13 @@ if ( ! defined( 'ABSPATH' ) )
 					$filters[] = array( 'ga:medium', 'EXACT', 'organic', false );
 				}
 				$serial = 'qr6_' . $this->get_serial( $projectId . $from . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( esc_html( __( "Search Engines", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
@@ -1129,12 +1427,12 @@ if ( ! defined( 'ABSPATH' ) )
 				}
 
 				$serial = 'qr10_' . $this->get_serial( $projectId . $from . $query . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, 20 );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( __( "Type", 'analytics-insights' ), __( ucfirst( $metric ), 'analytics-insights' ) ) );
 				$included = 0;
@@ -1142,7 +1440,7 @@ if ( ! defined( 'ABSPATH' ) )
 					$aiwp_data[] = array( str_replace( "(none)", "direct", esc_html( $row[0] ) ), (int) $row[1] );
 					$included += $row[1];
 				}
-				$totals = $data['totals'];
+				$totals = isset( $data['totals'] ) ? (int) $data['totals'] : 0;
 				$others = $totals - $included;
 				if ( $others > 0 ) {
 					$aiwp_data[] = array( __( 'Other', 'analytics-insights' ), $others );
@@ -1166,13 +1464,14 @@ if ( ! defined( 'ABSPATH' ) )
 				$dimensions = array( 'ga:pagePath', 'ga:fullReferrer', 'ga:pageTitle' );
 				$sortby = '-' . $metrics;
 				$filters[] = array( 'ga:pageTitle', 'CONTAINS', $filter, false );
-				$serial = 'qr4_' . $this->get_serial( $projectId . $from . $filter . $metric );
-				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial );
+				$serial = 'qr404_' . $this->get_serial( $projectId . $from . $filter . $metric );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
 				}
 				$aiwp_data = array( array( esc_html( __( "404 Errors", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
 				foreach ( $data['values'] as $row ) {
@@ -1203,22 +1502,31 @@ if ( ! defined( 'ABSPATH' ) )
 				if ( is_numeric( $data ) ) {
 					return $data;
 				}
-				if ( isset( $data['values'] ) && empty( $data['values'] ) ) {
-					return 621;
-				}
+				$values = ( isset( $data['values'] ) && is_array( $data['values'] ) ) ? $data['values'] : array();
 				$aiwp_data = array( array( __( "Date", 'analytics-insights' ), __( "Sessions", 'analytics-insights' ) ) );
-				if ( $anonim ) {
-					$max_array = array();
-					foreach ( $data['values'] as $row ) {
-						$max_array[] = $row[2];
+				$yesterday = date( "Y-m-d", strtotime( "now" ) );
+				$offset = absint( str_replace( 'daysAgo', '', (string) $from ) );
+				$offset = $offset ? $offset : 7;
+				$xdaysago = date( "Y-m-d", strtotime( "-" . $offset . " day" ) );
+				$period = new DatePeriod( new DateTime( $xdaysago ), new DateInterval( 'P1D' ), new DateTime( $yesterday ) );
+				$fill_data = array();
+				foreach ( $period as $value ) {
+					$fill_data[ $value->format( 'Ymd' ) ] = 0;
+				}
+				foreach ( $values as $row ) {
+					if ( isset( $row[0], $row[2] ) && array_key_exists( $row[0], $fill_data ) ) {
+						$fill_data[ $row[0] ] = (int) $row[2];
 					}
-					$max_val = ! empty( $max_array ) ? max( $max_array ) : 0;
+				}
+				$max = 1;
+				if ( $anonim && ! empty( $fill_data ) ) {
+					$max_val = max( $fill_data );
 					$max = ( $max_val > 0 ) ? $max_val : 1;
 				}
-				foreach ( $data['values'] as $row ) {
-					$aiwp_data[] = array( date_i18n( __( 'l, F j, Y', 'analytics-insights' ), strtotime( $row[0] ) ), ( $anonim ? round( $row[2] * 100 / $max, 2 ) : (int) $row[2] ) );
+				foreach ( $fill_data as $key => $val ) {
+					$aiwp_data[] = array( date_i18n( __( 'l, F j, Y', 'analytics-insights' ), strtotime( $key ) ), ( $anonim ? round( $val * 100 / $max, 2 ) : (int) $val ) );
 				}
-				$totals = $data['totals'];
+				$totals = isset( $data['totals'] ) ? (float) $data['totals'] : 0;
 				return array( $aiwp_data, $anonim ? 0 : number_format_i18n( $totals ) );
 			}
 
@@ -1230,149 +1538,124 @@ if ( ! defined( 'ABSPATH' ) )
 			 * @return array|int
 			 */
 			private function get_realtime_ga4( $projectId ) {
-
-				$metrics = 'activeUsers';
-				$dimensions = array( 'unifiedScreenName' );
-				$dimensions1 = array( 'deviceCategory' );
 				$projectIdArr = explode( '/dataStreams/', $projectId );
-				$projectId = $projectIdArr[0];
-				if ( ! preg_match( '/^properties\/[0-9]+$/', $projectId ) ) {
+				$cleanProjectId = $projectIdArr[0];
+				if ( ! preg_match( '/^properties\/[0-9]+$/', $cleanProjectId ) ) {
 					return 626;
 				}
-				$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $projectId . ':runRealtimeReport';
-				$quotauser = $this->get_serial( $this->quotauser . $projectId );
-				$api_url = $api_url . '?quotaUser=' . $quotauser;
-				$serial = 'qr_realtimecache_' . $this->get_serial( $projectId );
+				$quotauser = $this->get_serial( $this->quotauser . $cleanProjectId );
+				$api_url = 'https://analyticsdata.googleapis.com/v1beta/' . $cleanProjectId . ':runRealtimeReport?quotaUser=' . $quotauser;
+				$serial = 'qr_realtimecache_' . $this->get_serial( $cleanProjectId );
 				$transient = AIWP_Tools::get_cache( $serial );
+
 				if ( false === $transient ) {
-					if ( $this->api_errors_handler() ) {
-						return $this->api_errors_handler();
+					$api_error = $this->api_errors_handler();
+					if ( $api_error ) {
+						return $api_error;
 					}
-					if ( is_array( $metrics ) ) {
-						$request_body['metrics'] = array();
-						foreach ( $metrics as $metric ) {
-							$metric = AIWP_Tools::ga3_ga4_mapping( $metric );
-							$request_body['metrics'][] = array( 'name' => $metric );
+					$has_lock = AIWP_Tools::acquire_lock( 'rt_' . $serial, 15 );
+					if ( ! $has_lock ) {
+						$stale = AIWP_Tools::get_cache( $serial, 30 );
+						if ( false !== $stale && is_array( $stale ) && isset( $stale[0], $stale[1] ) ) {
+							$transient = $stale;
 						}
-					} else {
-						$metric = AIWP_Tools::ga3_ga4_mapping( $metrics );
-						$request_body['metrics'] = array();
-						$request_body['metrics'][] = array( 'name' => $metric );
 					}
-					$request_body['metricAggregations'] = 'TOTAL';
-					if ( $dimensions ) {
-						if ( is_array( $dimensions ) ) {
-							$request_body['dimensions'] = array();
-							foreach ( $dimensions as $dimension ) {
-								$dimension = AIWP_Tools::ga3_ga4_mapping( $dimension );
-								$request_body['dimensions'][] = array( 'name' => $dimension );
+					if ( false === $transient ) {
+						$token = (array) $this->aiwp->config->options['token'];
+						if ( empty( $token['access_token'] ) ) {
+							if ( $has_lock ) {
+								AIWP_Tools::release_lock( 'rt_' . $serial );
 							}
-						} else {
-							$dimension = AIWP_Tools::ga3_ga4_mapping( $dimensions );
-							$request_body['dimensions'] = array();
-							$request_body['dimensions'][] = array( 'name' => $dimension );
+							return 624;
 						}
-					}
-					$token = (array) $this->aiwp->config->options['token'];
-					if ( isset( $token['access_token'] ) ) {
-						$access_token = $token['access_token'];
-					} else {
-						return 624;
-					}
-					// Get Page Data
-					$headers = array( 'Authorization' => 'Bearer ' . $access_token, 'Content-Type' => 'application/json' );
-					$request_body_json = json_encode( $request_body );
-					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
-					$response = wp_remote_post( $api_url, $args );
-					if ( is_wp_error( $response ) ) {
-						$timeout = $this->get_timeouts();
-						AIWP_Tools::set_error( $response, $timeout );
-						return $response->get_error_code();
-					} else {
-						$response_body = wp_remote_retrieve_body( $response );
-						$response_data = json_decode( $response_body, true );
-						if ( isset( $response_data['error'] ) ) {
-							$timeout = $this->get_timeouts();
-							$error = new WP_Error();
-							if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['status'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], array( $response_data['error']['status'], 'trying to refresh token' ) );
-							} else if ( isset( $response_data['error'] ) && isset( $response_data['error_description'] ) ) {
-								$error->add( $response_data['error'], $response_data['error_description'], 'trying to refresh token' );
-							} else if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['message'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], 'trying to verify site' );
+						$headers = array(
+							'Authorization' => 'Bearer ' . $token['access_token'],
+							'Content-Type'  => 'application/json',
+						);
+						$rt_limit = isset( $this->aiwp->config->options['ga_realtime_pages'] )
+							? max( 10, min( 200, (int) $this->aiwp->config->options['ga_realtime_pages'] ) )
+							: 10;
+
+						$page_request = array(
+							'metrics'            => array( array( 'name' => 'activeUsers' ) ),
+							'dimensions'         => array( array( 'name' => 'unifiedScreenName' ) ),
+							'metricAggregations' => array( 'TOTAL' ),
+							'limit'              => $rt_limit,
+							'orderBys'           => array(
+								array(
+									'metric' => array( 'metricName' => 'activeUsers' ),
+									'desc'   => true,
+								),
+							),
+						);
+						$response = wp_remote_post( $api_url, array( 'timeout' => 15, 'headers' => $headers, 'body' => wp_json_encode( $page_request ) ) );
+						if ( is_wp_error( $response ) ) {
+							if ( $has_lock ) {
+								AIWP_Tools::release_lock( 'rt_' . $serial );
 							}
-							AIWP_Tools::set_error( $error, $timeout );
-							return $error->get_error_code();
+							AIWP_Tools::set_error( $response, $this->get_timeouts() );
+							return $response->get_error_code();
 						}
-						$data = $response_data;
-					}
-					// Get Device Category Data
-					if ( $dimensions1 ) {
-						if ( is_array( $dimensions1 ) ) {
-							$request_body['dimensions'] = array();
-							foreach ( $dimensions1 as $dimension ) {
-								$dimension = AIWP_Tools::ga3_ga4_mapping( $dimension );
-								$request_body['dimensions'][] = array( 'name' => $dimension );
+						$page_data = json_decode( wp_remote_retrieve_body( $response ), true );
+						if ( isset( $page_data['error'] ) ) {
+							if ( $has_lock ) {
+								AIWP_Tools::release_lock( 'rt_' . $serial );
 							}
-						} else {
-							$dimension = AIWP_Tools::ga3_ga4_mapping( $dimensions1 );
-							$request_body['dimensions'] = array();
-							$request_body['dimensions'][] = array( 'name' => $dimension );
+							return $this->record_ga4_error( $page_data['error'] );
 						}
-					}
-					$headers = array( 'Authorization' => 'Bearer ' . $access_token, 'Content-Type' => 'application/json' );
-					$request_body_json = json_encode( $request_body );
-					$args = array( 'timeout' => 15, 'headers' => $headers, 'body' => $request_body_json );
-					$response = wp_remote_post( $api_url, $args );
-					if ( is_wp_error( $response ) ) {
-						$timeout = $this->get_timeouts();
-						AIWP_Tools::set_error( $response, $timeout );
-						return $response->get_error_code();
+
+						$cat_request = array(
+							'metrics'            => array( array( 'name' => 'activeUsers' ) ),
+							'dimensions'         => array( array( 'name' => 'deviceCategory' ) ),
+							'metricAggregations' => array( 'TOTAL' ),
+						);
+						$response = wp_remote_post( $api_url, array( 'timeout' => 15, 'headers' => $headers, 'body' => wp_json_encode( $cat_request ) ) );
+						if ( $has_lock ) {
+							AIWP_Tools::release_lock( 'rt_' . $serial );
+						}
+						if ( is_wp_error( $response ) ) {
+							AIWP_Tools::set_error( $response, $this->get_timeouts() );
+							return $response->get_error_code();
+						}
+						$cat_data = json_decode( wp_remote_retrieve_body( $response ), true );
+						if ( isset( $cat_data['error'] ) ) {
+							return $this->record_ga4_error( $cat_data['error'] );
+						}
+
+						$data = $page_data;
+						$category = $cat_data;
+						AIWP_Tools::set_cache( $serial, array( $data, $category ), 55 );
 					} else {
-						$response_body = wp_remote_retrieve_body( $response );
-						$response_data = json_decode( $response_body, true );
-						if ( isset( $response_data['error'] ) ) {
-							$timeout = $this->get_timeouts();
-							$error = new WP_Error();
-							if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['status'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], array( $response_data['error']['status'], 'trying to refresh token' ) );
-							} else if ( isset( $response_data['error'] ) && isset( $response_data['error_description'] ) ) {
-								$error->add( $response_data['error'], $response_data['error_description'], 'trying to refresh token' );
-							} else if ( isset( $response_data['error']['code'] ) && isset( $response_data['error']['message'] ) ) {
-								$error->add( $response_data['error']['code'], $response_data['error']['message'], 'trying to verify site' );
-							}
-							AIWP_Tools::set_error( $error, $timeout );
-							return $error->get_error_code();
-						}
-						$category = $response_data;
+						$data = $transient[0];
+						$category = $transient[1];
 					}
-					AIWP_Tools::set_cache( $serial, array( $data, $category ), 55 );
 				} else {
 					$data = $transient[0];
 					$category = $transient[1];
 				}
-				if ( ! isset( $data['rows'] ) ) {
-					return 621;
-				}
-				if ( isset( $data['rows'] ) ) {
-					$aiwp_data['rows'] = array();
+
+				$aiwp_data = array(
+					'rows'     => array(),
+					'category' => array(),
+					'totals'   => 0,
+				);
+				if ( isset( $data['rows'] ) && is_array( $data['rows'] ) ) {
 					foreach ( $data['rows'] as $row ) {
-						$values = array();
-						if ( isset( $row['dimensionValues'][0] ) ) {
-							foreach ( $row['dimensionValues'] as $item ) {
-								$values[] = $item['value'];
-							}
+					$values = array();
+					if ( isset( $row['dimensionValues'][0] ) ) {
+						foreach ( $row['dimensionValues'] as $item ) {
+							$values[] = $item['value'];
 						}
-						if ( isset( $row['metricValues'][0] ) ) {
-							foreach ( $row['metricValues'] as $item ) {
-								$values[] = $item['value'];
-							}
+					}
+					if ( isset( $row['metricValues'][0] ) ) {
+						foreach ( $row['metricValues'] as $item ) {
+							$values[] = $item['value'];
 						}
+					}
 						$aiwp_data['rows'][] = $values;
 					}
 				}
-				if ( isset( $category['rows'] ) ) {
-					$aiwp_data['category'] = array();
+				if ( isset( $category['rows'] ) && is_array( $category['rows'] ) ) {
 					foreach ( $category['rows'] as $row ) {
 						$values = array();
 						if ( isset( $row['dimensionValues'][0] ) ) {
@@ -1388,10 +1671,6 @@ if ( ! defined( 'ABSPATH' ) )
 						$aiwp_data['category'][] = $values;
 					}
 				}
-
-				// Leveraging total counts to JavaScript
-				$aiwp_data['totals'] = 0;
-
 				return $aiwp_data;
 			}
 
