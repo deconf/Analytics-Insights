@@ -75,7 +75,9 @@ if ( ! class_exists( 'AIWP_Frontend_Setup' ) ) {
 						'searches' => __( "Searches", 'analytics-insights' ),
 						'trafficdetails' => __( "Traffic", 'analytics-insights' ),
 						'technologydetails' => __( "Technology", 'analytics-insights' ),
+						'events' => __( "Events", 'analytics-insights' ),
 					),
+					'customDimList' => false,
 					'i18n' => array(
 							__( "A JavaScript Error is blocking plugin resources!", 'analytics-insights' ), //0
 							__( "Traffic Mediums", 'analytics-insights' ),

@@ -25,14 +25,12 @@ final class AIWP_Settings {
 				'tracking' => array(
 					'tracking_type', 'web_containerid', 'trackingcode_infooter',
 					'ga_event_tracking', 'ga_aff_tracking', 'ga_hash_tracking',
-					'ga_formsubmit_tracking', 'ga_pagescrolldepth_tracking',
-					'ga_event_downloads', 'ga_event_affiliates', 'trackingevents_infooter',
+					'ga_pagescrolldepth_tracking', 'ga_event_affiliates', 'trackingevents_infooter',
 					'ga_author_dimindex', 'ga_pubyear_dimindex', 'ga_pubyearmonth_dimindex',
 					'ga_category_dimindex', 'ga_user_dimindex', 'ga_tag_dimindex',
 					'tm_author_var', 'tm_pubyear_var', 'tm_pubyearmonth_var',
 					'tm_category_var', 'tm_user_var', 'tm_tag_var',
-					'ga_user_samplerate', 'ga_event_bouncerate',
-					'ga_enhanced_links', 'ga_event_precision', 'ga_optout',
+					'ga_optout',
 					'ga_crossdomain_tracking', 'ga_crossdomain_list',
 					'ga_cookiedomain', 'ga_cookiename', 'ga_cookieexpires', 'ga_samesite',
 					'amp_tracking_analytics', 'consent_mode', 'consent_url_passthrough',
@@ -78,20 +76,13 @@ final class AIWP_Settings {
 			if ( 'tracking' == $who ) {
 				$options['ga_optout'] = 0;
 				$options['ga_event_tracking'] = 0;
-				$options['ga_enhanced_links'] = 0;
-				$options['ga_event_precision'] = 0;
-				$options['ga_event_bouncerate'] = 0;
 				$options['ga_crossdomain_tracking'] = 0;
 				$options['ga_aff_tracking'] = 0;
 				$options['ga_hash_tracking'] = 0;
-				$options['ga_formsubmit_tracking'] = 0;
-				$options['ga_force_ssl'] = 0;
 				$options['ga_pagescrolldepth_tracking'] = 0;
 				$options['ga_samesite'] = '';
-				$options['tm_pagescrolldepth_tracking'] = 0;
 				$options['tm_optout'] = 0;
 				$options['amp_tracking_analytics'] = 0;
-				$options['amp_tracking_clientidapi'] = 0;
 				$options['amp_tracking_tagmanager'] = 0;
 				$options['consent_url_passthrough'] = 0;
 				$options['consent_ads_data_redaction'] = 0;
@@ -192,6 +183,19 @@ final class AIWP_Settings {
 		<?php
 	}
 
+	private static function get_direct_oauth_url_or_fallback( $fallback_url ) {
+		$aiwp = AIWP();
+		$aiwp->config->ensure_secrets_decrypted();
+		$opts = $aiwp->config->options;
+		if ( ! empty( $opts['user_api'] ) && ( empty( $opts['client_id'] ) || empty( $opts['client_secret'] ) ) ) {
+			return $fallback_url;
+		}
+		if ( null === $aiwp->gapi_controller ) {
+			$aiwp->gapi_controller = new AIWP_GAPI_Controller();
+		}
+		return $aiwp->gapi_controller->createAuthUrl();
+	}
+
 	private static function html_stream_missing_callout( $options ) {
 		$is_net_mode = ( is_multisite() && ! empty( $options['network_mode'] ) );
 		$has_token   = ! empty( $options['token'] );
@@ -200,12 +204,14 @@ final class AIWP_Settings {
 
 		if ( $is_net_mode ) {
 			if ( current_user_can( 'manage_network_options' ) ) {
-				$cta_url = network_admin_url( 'admin.php?page=aiwp_settings' );
+				$net_settings_url = network_admin_url( 'admin.php?page=aiwp_settings' );
 				if ( ! $has_token ) {
+					$cta_url   = self::get_direct_oauth_url_or_fallback( $net_settings_url );
 					$title     = __( 'Network Authorization Required', 'analytics-insights' );
-					$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin and assign a Web Data Stream to this site in Network Admin to activate tracking.', 'analytics-insights' );
-					$btn_label = __( 'Authorize in Network Admin', 'analytics-insights' );
+					$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin with Google and assign a Web Data Stream to this site in Network Admin to activate tracking.', 'analytics-insights' );
+					$btn_label = ( $cta_url === $net_settings_url ) ? __( 'Configure API Credentials', 'analytics-insights' ) : __( 'Authorize Plugin', 'analytics-insights' );
 				} else {
+					$cta_url   = $net_settings_url;
 					$title     = __( 'Web Data Stream Not Assigned', 'analytics-insights' );
 					$desc      = __( 'Google Analytics 4 (gtag.js) is selected, but no Web Data Stream is assigned to this site yet. Select a stream in Network Admin to activate tracking.', 'analytics-insights' );
 					$btn_label = __( 'Assign Stream in Network Admin', 'analytics-insights' );
@@ -215,12 +221,14 @@ final class AIWP_Settings {
 				$desc  = __( 'Google Analytics 4 (gtag.js) is selected, but no Web Data Stream has been assigned to this site yet. Please contact your Network Administrator.', 'analytics-insights' );
 			}
 		} else {
-			$cta_url = admin_url( 'admin.php?page=aiwp_settings#aiwp_auth' );
+			$gen_settings_url = admin_url( 'admin.php?page=aiwp_settings' );
 			if ( ! $has_token ) {
+				$cta_url   = self::get_direct_oauth_url_or_fallback( $gen_settings_url );
 				$title     = __( 'Plugin Authorization Required', 'analytics-insights' );
-				$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin to activate automatic tracking on your site.', 'analytics-insights' );
-				$btn_label = __( 'Authorize Plugin', 'analytics-insights' );
+				$desc      = __( 'Google Analytics 4 (gtag.js) is selected. Authorize the plugin with Google to automatically return to General Settings and activate your Web Data Stream.', 'analytics-insights' );
+				$btn_label = ( $cta_url === $gen_settings_url ) ? __( 'Configure API Credentials', 'analytics-insights' ) : __( 'Authorize Plugin', 'analytics-insights' );
 			} else {
+				$cta_url   = $gen_settings_url;
 				$title     = __( 'Web Data Stream Required', 'analytics-insights' );
 				$desc      = __( 'The plugin is authorized, but no GA4 Web Data Stream is selected yet. Choose a Web Data Stream in General Settings to activate tracking.', 'analytics-insights' );
 				$btn_label = __( 'Select Web Data Stream', 'analytics-insights' );
@@ -228,26 +236,26 @@ final class AIWP_Settings {
 		}
 		?>
 		<div class="aiwp-stream-callout">
-					<div class="aiwp-stream-callout-head">
-						<span class="aiwp-stream-callout-icon" aria-hidden="true">
-							<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M10 6.25V10.4M10 13.55H10.008M18 10C18 14.4183 14.4183 18 10 18C5.58172 18 2 14.4183 2 10C2 5.58172 5.58172 2 10 2C14.4183 2 18 5.58172 18 10Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-							</svg>
-						</span>
-						<strong class="aiwp-stream-callout-title"><?php echo esc_html( $title ); ?></strong>
-					</div>
-					<p class="aiwp-stream-callout-desc"><?php echo esc_html( $desc ); ?></p>
-					<?php if ( '' !== $cta_url ) : ?>
-						<div class="aiwp-stream-callout-actions">
-							<a class="button button-primary aiwp-stream-callout-btn" href="<?php echo esc_url( $cta_url ); ?>">
-								<span><?php echo esc_html( $btn_label ); ?></span>
-								<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-									<path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-								</svg>
-							</a>
-						</div>
-					<?php endif; ?>
+			<div class="aiwp-stream-callout-head">
+				<span class="aiwp-stream-callout-icon" aria-hidden="true">
+					<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<path d="M10 6.25V10.4M10 13.55H10.008M18 10C18 14.4183 14.4183 18 10 18C5.58172 18 2 14.4183 2 10C2 5.58172 5.58172 2 10 2C14.4183 2 18 5.58172 18 10Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+				</span>
+				<strong class="aiwp-stream-callout-title"><?php echo esc_html( $title ); ?></strong>
+			</div>
+			<p class="aiwp-stream-callout-desc"><?php echo esc_html( $desc ); ?></p>
+			<?php if ( '' !== $cta_url ) : ?>
+				<div class="aiwp-stream-callout-actions">
+					<a class="button button-primary aiwp-stream-callout-btn" href="<?php echo esc_url( $cta_url ); ?>">
+						<span><?php echo esc_html( $btn_label ); ?></span>
+						<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+							<path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+					</a>
 				</div>
+			<?php endif; ?>
+		</div>
 		<?php
 	}
 
@@ -654,19 +662,15 @@ final class AIWP_Settings {
 <div id="aiwp-events"<?php echo self::tab_panel_style( 'events', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Events Tracking", 'analytics-insights' ), false); ?>
-		<?php self::html_switch_button('options[ga_event_tracking]', 1, 'ga_event_tracking', $options['ga_event_tracking'], __( "track downloads, mailto, telephone and outbound links", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_aff_tracking]', 1, 'ga_aff_tracking', $options['ga_aff_tracking'], __( "track affiliate links", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_hash_tracking]', 1, 'ga_hash_tracking', $options['ga_hash_tracking'], __( "track fragment identifiers, hashmarks (#) in URI links", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_formsubmit_tracking]', 1, 'ga_formsubmit_tracking', $options['ga_formsubmit_tracking'], __( "track form submit actions", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_pagescrolldepth_tracking]', 1, 'ga_pagescrolldepth_tracking', $options['ga_pagescrolldepth_tracking'], __( "track page scrolling depth", 'analytics-insights') ); ?>
-	 <tr>
-			<td class="aiwp-settings-title">
-				<label for="ga_event_downloads"><?php _e("Downloads Regex:", 'analytics-insights'); ?></label>
-			</td>
-			<td>
-				<input type="text" id="ga_event_downloads" name="options[ga_event_downloads]" value="<?php echo esc_attr($options['ga_event_downloads']); ?>" size="50">
+		<tr>
+			<td colspan="2" class="aiwp-settings-info">
+				<?php esc_html_e( 'Note: Outbound clicks, file downloads, form submissions, and site search are collected automatically by GA4 Enhanced Measurement.', 'analytics-insights' ); ?>
 			</td>
 		</tr>
+		<?php self::html_switch_button('options[ga_event_tracking]', 1, 'ga_event_tracking', $options['ga_event_tracking'], __( "track email (mailto:) and telephone (tel:) links", 'analytics-insights') ); ?>
+		<?php self::html_switch_button('options[ga_aff_tracking]', 1, 'ga_aff_tracking', $options['ga_aff_tracking'], __( "track affiliate links", 'analytics-insights') ); ?>
+		<?php self::html_switch_button('options[ga_hash_tracking]', 1, 'ga_hash_tracking', $options['ga_hash_tracking'], __( "track fragment identifiers, hashmarks (#) in links", 'analytics-insights') ); ?>
+		<?php self::html_switch_button('options[ga_pagescrolldepth_tracking]', 1, 'ga_pagescrolldepth_tracking', $options['ga_pagescrolldepth_tracking'], __( "track additional page scroll depths (25%, 50%, 75%)", 'analytics-insights') ); ?>
 		<tr>
 			<td class="aiwp-settings-title">
 				<label for="ga_event_affiliates"><?php _e("Affiliates Regex:", 'analytics-insights'); ?></label>
@@ -691,7 +695,7 @@ final class AIWP_Settings {
 <div id="aiwp-custom"<?php echo self::tab_panel_style( 'custom', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
 		<?php self::html_section_delimiter(__( "Custom Dimensions", 'analytics-insights' ), false); ?>
-		<?php $dimprefix = 'ga4tracking' == $options['tracking_type'] ? 'aiwp_dim_' : 'dimension' ?>
+		<?php $dimprefix = 'aiwp_dim_'; ?>
 		<tr>
 			<td class="aiwp-settings-title">
 				<label for="ga_author_dimindex"><?php _e("Authors:", 'analytics-insights' ); ?></label>
@@ -699,7 +703,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_author_dimindex" name="options[ga_author_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_author_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_author_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 			 </select>
 			</td>
@@ -711,7 +715,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_pubyear_dimindex" name="options[ga_pubyear_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_pubyear_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_pubyear_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 				</select>
 			</td>
@@ -723,7 +727,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_pubyearmonth_dimindex" name="options[ga_pubyearmonth_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_pubyearmonth_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_pubyearmonth_dimindex'], $i ); ?>><?php echo 0 == $i ?'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 				</select>
 			</td>
@@ -735,7 +739,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_category_dimindex" name="options[ga_category_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_category_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_category_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 				</select>
 			</td>
@@ -747,7 +751,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_user_dimindex" name="options[ga_user_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_user_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+											<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_user_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 				</select>
 			</td>
@@ -759,7 +763,7 @@ final class AIWP_Settings {
 			<td>
 				<select id="ga_tag_dimindex" name="options[ga_tag_dimindex]">
 										<?php for ($i=0;$i<21;$i++) : ?>
-										<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_tag_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . ' ' .(int) $i; ?></option>
+										<option value="<?php echo (int) $i;?>" <?php selected( $options['ga_tag_dimindex'], $i ); ?>><?php echo 0 == $i ? 'Disabled':$dimprefix . (int) $i; ?></option>
 										<?php endfor; ?>
 				</select>
 			</td>
@@ -839,24 +843,7 @@ final class AIWP_Settings {
 </div>
 <div id="aiwp-advanced"<?php echo self::tab_panel_style( 'advanced', $active_tab ); ?>>
 	<table class="aiwp-settings-options">
-			<?php self::html_section_delimiter(__( "Advanced Tracking", 'analytics-insights' ), false); ?>
-		<tr>
-			<td class="aiwp-settings-title">
-				<label for="ga_user_samplerate"><?php _e("User Sample Rate:", 'analytics-insights'); ?></label>
-			</td>
-			<td>
-				<input type="number" id="ga_user_samplerate" name="options[ga_user_samplerate]" value="<?php echo (int)($options['ga_user_samplerate']); ?>" max="100" min="1">
-				%
-			</td>
-		</tr>
-		<tr>
-			<td colspan="2" class="aiwp-settings-info">
-				<?php esc_html_e( 'Note: IP address anonymization is built into Google Analytics 4 and active automatically.', 'analytics-insights' ); ?>
-			</td>
-		</tr>
-		<?php self::html_switch_button('options[ga_event_bouncerate]', 1, 'ga_event_bouncerate', $options['ga_event_bouncerate'], __( "exclude events from bounce-rate and time on page calculation", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_enhanced_links]', 1, 'ga_enhanced_links', $options['ga_enhanced_links'], __( "enable enhanced link attribution", 'analytics-insights') ); ?>
-		<?php self::html_switch_button('options[ga_event_precision]', 1, 'ga_event_precision', $options['ga_event_precision'], __( "use hitCallback to increase event tracking accuracy", 'analytics-insights') ); ?>
+		<?php self::html_section_delimiter(__( "Advanced Tracking", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[ga_optout]', 1, 'ga_optout', $options['ga_optout'], __( "enable support for user opt-out", 'analytics-insights') ); ?>
 		<?php self::html_section_delimiter(__( "Cross-domain Tracking", 'analytics-insights' ), false); ?>
 		<?php self::html_switch_button('options[ga_crossdomain_tracking]', 1, 'ga_crossdomain_tracking', $options['ga_crossdomain_tracking'], __( "enable cross domain tracking", 'analytics-insights') ); ?>
@@ -1255,7 +1242,7 @@ final class AIWP_Settings {
 	<?php if ( $options['network_mode'] ) : ?>
 		<button type="button" class="button button-primary" disabled="disabled"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></button>
 	<?php else : ?>
-		<a  id="aiwp_auth" class="button button-primary" href="<?php echo esc_url( $auth ); ?>"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></a>
+		<a class="button button-primary" href="<?php echo esc_url( $auth ); ?>"><?php esc_html_e( 'Authorize Plugin', 'analytics-insights' ); ?></a>
 	<?php endif; ?>
 	<button type="submit" name="Clear" formnovalidate="formnovalidate" class="button button-secondary"><?php esc_html_e( 'Clear Cache', 'analytics-insights' ); ?></button>
 </div>

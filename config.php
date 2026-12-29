@@ -75,7 +75,6 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			/* @formatter:off */
 			$numerics = array(
 				'ga_realtime_pages',
-				'ga_enhanced_links',
 				'ga_crossdomain_tracking',
 				'ga_author_dimindex',
 				'ga_category_dimindex',
@@ -83,6 +82,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'ga_user_dimindex',
 				'ga_pubyear_dimindex',
 				'ga_pubyearmonth_dimindex',
+				'ga4_dims_init',
 				'tm_author_var',
 				'tm_category_var',
 				'tm_tag_var',
@@ -92,21 +92,14 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'ga_aff_tracking',
 				'ga_hash_tracking',
 				'ga_event_tracking',
-				'ga_event_bouncerate',
-				'ga_force_ssl',
 				'amp_tracking_analytics',
-				'amp_tracking_clientidapi',
 				'amp_tracking_tagmanager',
 				'trackingcode_infooter',
 				'trackingevents_infooter',
-				'ga_formsubmit_tracking',
 				'superadmin_tracking',
 				'ga_pagescrolldepth_tracking',
-				'tm_pagescrolldepth_tracking',
-				'ga_user_samplerate',
 				'consent_url_passthrough',
 				'consent_ads_data_redaction',
-				'ga_event_precision',
 				'ga_optout',
 				'tm_optout',
 				'switch_profile',
@@ -138,7 +131,6 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				'amp_containerid',
 				'consent_mode',
 				'consent_regions',
-				'ga_event_downloads',
 				'ga_event_affiliates',
 				'ecommerce_mode',
 				'tracking_type',
@@ -206,14 +198,6 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				$options['ga_crossdomain_list'] = implode( ',', $clean_domains );
 			}
 			$nested_quantifier_re = '/(?<!\\\\)\)\s*[\*\+\?\{]/';
-			if ( isset( $options['ga_event_downloads'] ) ) {
-				$dl_pat = substr( $options['ga_event_downloads'], 0, 250 );
-				if ( empty( $dl_pat ) || preg_match( $nested_quantifier_re, $dl_pat ) || false === @preg_match( '~.*\.(?:' . str_replace( '~', '\~', $dl_pat ) . ')(\?.*)?$~i', '' ) ) {
-					$options['ga_event_downloads'] = 'zip|mp3*|mpe*g|pdf|docx*|pptx*|xlsx*|rar*';
-				} else {
-					$options['ga_event_downloads'] = $dl_pat;
-				}
-			}
 			if ( isset( $options['pagetitle_404'] ) && empty( $options['pagetitle_404'] ) ) {
 				$options['pagetitle_404'] = 'Page Not Found';
 			}
@@ -226,8 +210,11 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				}
 			}
 
-			if ( isset( $options['ga_user_samplerate'] ) && ( $options['ga_user_samplerate'] < 1 || $options['ga_user_samplerate'] > 100 ) ) {
-				$options['ga_user_samplerate'] = 100;
+
+			foreach ( array( 'ga_author_dimindex', 'ga_pubyear_dimindex', 'ga_pubyearmonth_dimindex', 'ga_category_dimindex', 'ga_user_dimindex', 'ga_tag_dimindex' ) as $dim_key ) {
+				if ( isset( $options[ $dim_key ] ) && ( $options[ $dim_key ] < 0 || $options[ $dim_key ] > 20 ) ) {
+					$options[ $dim_key ] = 0;
+				}
 			}
 			if ( isset( $options['ga_realtime_pages'] ) && ( $options['ga_realtime_pages'] < 1 || $options['ga_realtime_pages'] > 200 ) ) {
 				$options['ga_realtime_pages'] = 10;
@@ -372,6 +359,9 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				if ( ! isset( $this->options['consent_mode'] ) ) {
 					$this->options['consent_mode'] = 'disabled';
 				}
+				if ( empty( $this->options['ga4_dims_init'] ) ) {
+					$this->maybe_init_default_dimensions( true );
+				}
 			}
 
 			// Handle Network Mode
@@ -409,6 +399,52 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 			}
 		}
 
+		private function maybe_init_default_dimensions( $persist = false ) {
+			$default_dims = array(
+				'ga_author_dimindex'       => 1,
+				'ga_pubyear_dimindex'      => 2,
+				'ga_pubyearmonth_dimindex' => 3,
+				'ga_category_dimindex'     => 4,
+				'ga_user_dimindex'         => 5,
+				'ga_tag_dimindex'          => 6,
+			);
+			if ( ! empty( $this->options['ga4_dims_init'] ) ) {
+				$changed = false;
+				foreach ( $default_dims as $dk => $dv ) {
+					if ( ! isset( $this->options[ $dk ] ) ) {
+						$this->options[ $dk ] = 0;
+						$changed = true;
+					}
+				}
+				return $changed;
+			}
+			$all_disabled = true;
+			foreach ( $default_dims as $dk => $dv ) {
+				if ( ! empty( $this->options[ $dk ] ) ) {
+					$all_disabled = false;
+					break;
+				}
+			}
+			if ( $all_disabled ) {
+				foreach ( $default_dims as $dk => $dv ) {
+					$this->options[ $dk ] = $dv;
+				}
+			} else {
+				foreach ( $default_dims as $dk => $dv ) {
+					if ( ! isset( $this->options[ $dk ] ) ) {
+						$this->options[ $dk ] = 0;
+					}
+				}
+			}
+			$this->options['ga4_dims_init'] = 1;
+			if ( $persist ) {
+				$this->ensure_secrets_decrypted();
+				$this->options['cache_ver'] = time();
+				$this->set_plugin_options( false );
+			}
+			return true;
+		}
+
 		private function maintain_compatibility() {
 
 			$flag = false;
@@ -441,16 +477,9 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				$this->options['frontend_item_reports'] = $this->options['ga_dash_frontend_stats'];
 			}
 			/* @formatter:off */
-			$zeros = array( 	'ga_enhanced_links',
-								'network_mode',
+			$zeros = array( 	'network_mode',
 								'ga_enhanced_excludesa',
-								'ga_event_bouncerate',
-								'ga_author_dimindex',
-								'ga_tag_dimindex',
-								'ga_category_dimindex',
-								'ga_user_dimindex',
-								'ga_pubyear_dimindex',
-								'ga_pubyearmonth_dimindex',
+								'ga_event_tracking',
 								'tm_author_var', // v5.0
 								'tm_category_var', // v5.0
 								'tm_tag_var', // v5.0
@@ -463,18 +492,13 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'ga_hash_tracking',
 								'switch_profile', // V4.7
 								'amp_tracking_analytics', //v5.0
-								'amp_tracking_clientidapi', //v5.1.2
 								'amp_tracking_tagmanager', //v5.0
 								'consent_url_passthrough', //v6.5.2
 								'consent_ads_data_redaction', //v6.5.2
 								'trackingcode_infooter', //v5.0
 								'trackingevents_infooter', //v5.0
-								'ga_formsubmit_tracking', //v5.0
 								'superadmin_tracking', //v5.0
 								'ga_pagescrolldepth_tracking', //v5.0
-								'tm_pagescrolldepth_tracking', //v5.0
-								'ga_event_precision', //v5.1.1.1
-								'ga_force_ssl', //v5.1.2
 								'ga_optout', //v5.2.3
 								'frontend_item_reports',
 								'tm_optout', //v5.3.1.2
@@ -527,6 +551,15 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 								'optimize_containerid', //v6.5.2
 								'ga_speed_samplerate', //v6.5.2
 								'ga_anonymize_ip', //v6.5.2
+								'ga_event_downloads', //v6.5.2
+								'ga_formsubmit_tracking', //v6.5.2
+								'tm_pagescrolldepth_tracking', //v6.5.2
+								'ga_event_bouncerate', //v6.5.2
+								'ga_enhanced_links', //v6.5.2
+								'ga_user_samplerate', //v6.5.2
+								'ga_event_precision', //v6.5.2
+								'ga_force_ssl', //v6.5.2
+								'amp_tracking_clientidapi', //v6.5.2
 			);
 			foreach ( $unsets as $key ) {
 				if ( isset( $this->options[$key] ) ) {
@@ -585,13 +618,7 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 				$this->options['ga_event_affiliates'] = '/out/';
 				$flag = true;
 			}
-			if ( ! isset( $this->options['ga_user_samplerate'] ) ) {
-				$this->options['ga_user_samplerate'] = 100;
-			}
-			if ( ! isset( $this->options['ga_event_downloads'] ) ) {
-				$this->options['ga_event_downloads'] = 'zip|mp3*|mpe*g|pdf|docx*|pptx*|xlsx*|rar*';
-				$flag = true;
-			}
+
 			if ( ! isset( $this->options['pagetitle_404'] ) ) { // v4.9.4
 				$this->options['pagetitle_404'] = 'Page Not Found';
 				$flag = true;
@@ -616,6 +643,10 @@ if ( ! class_exists( 'AIWP_Config' ) ) {
 
 			if ( ! isset( $this->options['consent_mode'] ) ) { // v6.5.2
 				$this->options['consent_mode'] = 'disabled';
+				$flag = true;
+			}
+
+			if ( $this->maybe_init_default_dimensions( false ) ) { // v6.5.2
 				$flag = true;
 			}
 

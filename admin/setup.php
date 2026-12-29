@@ -143,20 +143,50 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 						'visitBounceRate' => __( "Bounce Rate", 'analytics-insights' ),
 						'locations' => __( "Location", 'analytics-insights' ),
 						'contentpages' =>  __( "Pages", 'analytics-insights' ),
+						'landingpages' => __( "Landing Pages", 'analytics-insights' ),
 						'referrers' => __( "Referrers", 'analytics-insights' ),
 						'searches' => __( "Searches", 'analytics-insights' ),
 						'trafficdetails' => __( "Traffic", 'analytics-insights' ),
 						'technologydetails' => __( "Technology", 'analytics-insights' ),
+						'events' => __( "Events", 'analytics-insights' ),
+						'customdefinitions' => __( "Custom Definitions", 'analytics-insights' ),
 						'404errors' => __( "404 Errors", 'analytics-insights' ),
 					);
 
-					$initial_report = $this->preload_dashboard_report( $datelist, $reportlist, $views );
+					$customdimlist = array(
+						'customdim_author' => rtrim( __( "Authors:", 'analytics-insights' ), ':' ),
+						'customdim_pubyear' => rtrim( __( "Publication Year:", 'analytics-insights' ), ':' ),
+						'customdim_pubmonth' => rtrim( __( "Publication Month:", 'analytics-insights' ), ':' ),
+						'customdim_category' => rtrim( __( "Categories:", 'analytics-insights' ), ':' ),
+						'customdim_user' => rtrim( __( "User Type:", 'analytics-insights' ), ':' ),
+						'customdim_tag' => rtrim( __( "Tags:", 'analytics-insights' ), ':' ),
+					);
+
+					$customdim_opt_map = array(
+						'customdim_author' => 'ga_author_dimindex',
+						'customdim_pubyear' => 'ga_pubyear_dimindex',
+						'customdim_pubmonth' => 'ga_pubyearmonth_dimindex',
+						'customdim_category' => 'ga_category_dimindex',
+						'customdim_user' => 'ga_user_dimindex',
+						'customdim_tag' => 'ga_tag_dimindex',
+					);
+					$default_customdim = 'customdim_author';
+					foreach ( $customdim_opt_map as $cd_slug => $cd_opt ) {
+						if ( ! empty( $this->aiwp->config->options[ $cd_opt ] ) ) {
+							$default_customdim = $cd_slug;
+							break;
+						}
+					}
+
+					$initial_report = $this->preload_dashboard_report( $datelist, $reportlist, $views, $customdimlist, $default_customdim );
 
 					wp_localize_script( 'aiwp-backend-dashboard-reports', 'aiwpItemData', array(
 						'ajaxurl' => admin_url( 'admin-ajax.php' ),
 						'security' => wp_create_nonce( 'aiwp_backend_item_reports' ),
 						'dateList' => $datelist,
 						'reportList' => $reportlist,
+						'customDimList' => $customdimlist,
+						'defaultCustomDim' => $default_customdim,
 						'i18n' => array(
 							__( "A JavaScript Error is blocking plugin resources!", 'analytics-insights' ), //0
 							__( "Traffic Mediums", 'analytics-insights' ),
@@ -261,7 +291,9 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 							'searches' => __( "Searches", 'analytics-insights' ),
 							'trafficdetails' => __( "Traffic", 'analytics-insights' ),
 							'technologydetails' => __( "Technology", 'analytics-insights' ),
+							'events' => __( "Events", 'analytics-insights' ),
 						),
+						'customDimList' => false,
 						'i18n' => array(
 							__( "A JavaScript Error is blocking plugin resources!", 'analytics-insights' ), //0
 							__( "Traffic Mediums", 'analytics-insights' ),
@@ -335,7 +367,7 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 			echo '<link rel="preconnect" href="https://www.gstatic.com" crossorigin />' . "\n";
 		}
 
-		private function preload_dashboard_report( $datelist, $reportlist, $views ) {
+		private function preload_dashboard_report( $datelist, $reportlist, $views, $customdimlist = array(), $default_customdim = 'customdim_author' ) {
 			if ( empty( $this->aiwp->config->options['token'] ) || empty( $this->aiwp->config->options['webstream_jail'] ) ) {
 				return null;
 			}
@@ -381,8 +413,17 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 				$init_from = $init_period;
 				$init_to = 'yesterday';
 			}
-			if ( in_array( $init_report, array( 'referrers', 'contentpages', 'searches' ), true ) ) {
+			if ( in_array( $init_report, array( 'referrers', 'contentpages', 'landingpages', 'searches' ), true ) ) {
 				$init_queries = array( 'channelGrouping', $init_report );
+			} else if ( 'events' === $init_report ) {
+				$init_queries = array( 'eventssummary', 'events' );
+			} else if ( 'customdefinitions' === $init_report ) {
+				if ( 'pageviews' === $init_swmetric ) {
+					$init_swmetric = 'sessions';
+				}
+				$c_cdim = isset( $_COOKIE['aiwp_wg_default_customdim'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['aiwp_wg_default_customdim'] ) ) : $default_customdim;
+				$init_cdim = ( is_array( $customdimlist ) && isset( $customdimlist[ $c_cdim ] ) ) ? $c_cdim : $default_customdim;
+				$init_queries = array( $init_cdim );
 			} else if ( '404errors' === $init_report || 'locations' === $init_report ) {
 				$init_queries = array( $init_report );
 			} else if ( 'trafficdetails' === $init_report ) {
@@ -542,7 +583,7 @@ if ( ! class_exists( 'AIWP_Backend_Setup' ) ) {
 				$stream = AIWP_Tools::get_selected_profile( $opts['ga4_webstreams_list'], $opts['webstream_jail'] );
 				if ( is_array( $stream ) && ! empty( $stream[3] ) ) {
 					$result['description'] = '<p>' . sprintf(
-						esc_html__( 'Connected to GA4 Measurement ID %s with single-row database caching active.', 'analytics-insights' ),
+						esc_html__( 'Connected to GA4 Measurement ID %s.', 'analytics-insights' ),
 						'<code>' . esc_html( $stream[3] ) . '</code>'
 					) . '</p>';
 				}

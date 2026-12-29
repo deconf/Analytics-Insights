@@ -60,7 +60,7 @@ if ( ! class_exists( 'AIWP_Backend_Ajax' ) ) {
 
 			$queries = array_slice( array_filter( array_map( 'trim', explode( ',', $query ) ) ), 0, 6 );
 			if ( $filter_id ) {
-				$queries = array_values( array_diff( $queries, array( 'realtime', '404errors', 'contentpages' ) ) );
+				$queries = array_values( array_diff( $queries, array( 'realtime', '404errors', 'contentpages', 'landingpages', 'customdim_author', 'customdim_pubyear', 'customdim_pubmonth', 'customdim_category', 'customdim_user', 'customdim_tag' ) ) );
 			}
 			if ( empty( $queries ) ) {
 				wp_die( 627 );

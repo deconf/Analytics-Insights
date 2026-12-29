@@ -548,7 +548,9 @@ if ( ! defined( 'ABSPATH' ) )
 					}
 				}
 				if ( $filters ) {
-					if ( count( $filters ) === 1 ) {
+					if ( isset( $filters['orGroup'] ) || isset( $filters['andGroup'] ) || isset( $filters['filter'] ) || isset( $filters['notExpression'] ) ) {
+						$request_body['dimensionFilter'] = $filters;
+					} else if ( count( $filters ) === 1 ) {
 						$filter = $filters[0];
 						$fieldName = AIWP_Tools::ga3_ga4_mapping( $filter[0] );
 						$filterData = array(
@@ -660,7 +662,7 @@ if ( ! defined( 'ABSPATH' ) )
 				return $error->get_error_code();
 			}
 
-			private function handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit = 0 ) {
+			private function handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit = 0, $allow_invalid_dim = false ) {
 				$interval = ( 'today' == $from ) ? 'hourly' : 'daily';
 				$transient = AIWP_Tools::get_cache( $serial );
 				if ( false === $transient ) {
@@ -716,6 +718,15 @@ if ( ! defined( 'ABSPATH' ) )
 					$response_body = wp_remote_retrieve_body( $response );
 					$response_data = json_decode( $response_body, true );
 					if ( isset( $response_data['error'] ) ) {
+						if ( $allow_invalid_dim && isset( $response_data['error']['code'] ) && 400 === (int) $response_data['error']['code'] ) {
+							$empty_ttl = min( 300, max( 60, (int) $this->get_timeouts( $interval ) ) );
+							$empty_data = array(
+								'values' => array(),
+								'totals' => 0,
+							);
+							AIWP_Tools::set_cache( $serial, $empty_data, $empty_ttl );
+							return $empty_data;
+						}
 						return $this->record_ga4_error( $response_data['error'] );
 					}
 					$data = $this->parse_ga4_report_response( $response_data, $serial, $interval );
@@ -804,6 +815,47 @@ if ( ! defined( 'ABSPATH' ) )
 							'interval' => $interval,
 							'req'      => $this->build_ga4_report_request( $from, $to, $m, 'ga:pageTitle', '-' . $m, $page_filter, $table_limit ),
 						);
+					} else if ( 'landingpages' === $query ) {
+						$m = 'ga:' . $metric;
+						$d = $this->get_landingpage_dimension_ga4();
+						$f = array( array( $d, 'EXACT', '(not set)', true ) );
+						$s = 'qr11_' . $this->get_serial( $projectId . $from . $d . $filter . $metric );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, $m, $d, '-' . $m, $f, $table_limit ),
+						);
+					} else if ( 'eventssummary' === $query ) {
+						$f = $this->build_events_filter_ga4( $filter );
+						$s = 'qr12b_' . $this->get_serial( $projectId . $from . 'eventssummary' . $filter );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, 'eventCount', array( 'eventName', 'outbound' ), '-eventCount', $f, 50 ),
+						);
+					} else if ( 'events' === $query ) {
+						$f = $this->build_events_filter_ga4( $filter );
+						$s = 'qr13b_' . $this->get_serial( $projectId . $from . 'events' . $filter );
+						$specs[ $s ] = array(
+							'serial'   => $s,
+							'interval' => $interval,
+							'req'      => $this->build_ga4_report_request( $from, $to, 'eventCount', array( 'eventName', 'linkUrl', 'fileName', 'outbound' ), '-eventCount', $f, $table_limit ),
+						);
+					} else if ( 0 === strpos( $query, 'customdim_' ) ) {
+						$cd_meta = $this->get_customdim_meta_ga4( $query );
+						if ( $cd_meta && $cd_meta['index'] >= 1 && $cd_meta['index'] <= 20 ) {
+							$cd_metric = ( 'pageviews' === $metric ) ? 'sessions' : $metric;
+							$m = 'ga:' . $cd_metric;
+							$d = 'customEvent:aiwp_dim_' . $cd_meta['index'];
+							$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+							$f[] = array( $d, 'EXACT', '(not set)', true );
+							$s = 'qr14_' . $this->get_serial( $projectId . $from . $d . $filter . $cd_metric );
+							$specs[ $s ] = array(
+								'serial'   => $s,
+								'interval' => $interval,
+								'req'      => $this->build_ga4_report_request( $from, $to, $m, $d, '-' . $m, $f, $table_limit ),
+							);
+						}
 					} else if ( 'referrers' === $query ) {
 						$m = 'ga:' . $metric;
 						$f = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
@@ -1304,7 +1356,7 @@ if ( ! defined( 'ABSPATH' ) )
 				foreach ( $data['values'] as $row ) {
 					$shrink = explode( ' ', $row[0] );
 					$clean_label = isset( $shrink[1] ) ? esc_html( $shrink[0] ) . '<br>' . esc_html( $shrink[1] ) : esc_html( $shrink[0] );
-					if ( 'Unassigned' !== $shrink[0] ) {
+					if ( 'Unassigned' !== $shrink[0] && (int) $row[1] > 0 ) {
 						$aiwp_data[] = array( '<div style="' . $lbl_style . '">' . $clean_label . '</div><div style="' . $val_style . '">' . (int) $row[1] . '</div>', $root_node );
 					}
 				}
@@ -1444,6 +1496,371 @@ if ( ! defined( 'ABSPATH' ) )
 				$others = $totals - $included;
 				if ( $others > 0 ) {
 					$aiwp_data[] = array( __( 'Other', 'analytics-insights' ), $others );
+				}
+				return $aiwp_data;
+			}
+
+			private function get_landingpage_dimension_ga4() {
+				$dim = get_option( 'permalink_structure' ) ? 'landingPage' : 'landingPagePlusQueryString';
+				return (string) apply_filters( 'aiwp_ga4_landingpage_dimension', $dim );
+			}
+
+			private function build_events_filter_ga4( $filter = '' ) {
+				$events_or_group = array(
+					'orGroup' => array(
+						'expressions' => array(
+							array(
+								'filter' => array(
+									'fieldName'    => 'eventName',
+									'inListFilter' => array(
+										'values'        => array( 'file_download', 'affiliate_click', 'email_click', 'tel_click' ),
+										'caseSensitive' => true,
+									),
+								),
+							),
+							array(
+								'andGroup' => array(
+									'expressions' => array(
+										array(
+											'filter' => array(
+												'fieldName'    => 'eventName',
+												'stringFilter' => array(
+													'matchType' => 'EXACT',
+													'value'     => 'click',
+												),
+											),
+										),
+										array(
+											'filter' => array(
+												'fieldName'    => 'outbound',
+												'stringFilter' => array(
+													'matchType' => 'EXACT',
+													'value'     => 'true',
+												),
+											),
+										),
+									),
+								),
+							),
+						),
+					),
+				);
+				if ( $filter ) {
+					return array(
+						'andGroup' => array(
+							'expressions' => array(
+								array(
+									'filter' => array(
+										'fieldName'    => 'pagePath',
+										'stringFilter' => array(
+											'matchType' => 'EXACT',
+											'value'     => (string) $filter,
+										),
+									),
+								),
+								$events_or_group,
+							),
+						),
+					);
+				}
+				return $events_or_group;
+			}
+
+			private function get_customdim_meta_ga4( $query ) {
+				$map = array(
+					'customdim_author'   => array( 'ga_author_dimindex', rtrim( __( "Authors:", 'analytics-insights' ), ':' ) ),
+					'customdim_pubyear'  => array( 'ga_pubyear_dimindex', rtrim( __( "Publication Year:", 'analytics-insights' ), ':' ) ),
+					'customdim_pubmonth' => array( 'ga_pubyearmonth_dimindex', rtrim( __( "Publication Month:", 'analytics-insights' ), ':' ) ),
+					'customdim_category' => array( 'ga_category_dimindex', rtrim( __( "Categories:", 'analytics-insights' ), ':' ) ),
+					'customdim_user'     => array( 'ga_user_dimindex', rtrim( __( "User Type:", 'analytics-insights' ), ':' ) ),
+					'customdim_tag'      => array( 'ga_tag_dimindex', rtrim( __( "Tags:", 'analytics-insights' ), ':' ) ),
+				);
+				if ( ! isset( $map[ $query ] ) ) {
+					return false;
+				}
+				$opt_key = $map[ $query ][0];
+				$idx = isset( $this->aiwp->config->options[ $opt_key ] ) ? (int) $this->aiwp->config->options[ $opt_key ] : 0;
+				return array(
+					'option' => $opt_key,
+					'label'  => $map[ $query ][1],
+					'index'  => $idx,
+				);
+			}
+
+			/**
+			 * Google Analytics 4 data for Table Charts (landing pages)
+			 *
+			 * @param
+			 *            $projectId
+			 * @param
+			 *            $from
+			 * @param
+			 *            $to
+			 * @param
+			 *            $metric
+			 * @param
+			 *            $filter
+			 * @return array|int
+			 */
+			private function get_landingpages_ga4( $projectId, $from, $to, $metric, $filter = '' ) {
+				$metrics = 'ga:' . $metric;
+				$dimensions = $this->get_landingpage_dimension_ga4();
+				$sortby = '-' . $metrics;
+				$filters = array( array( $dimensions, 'EXACT', '(not set)', true ) );
+				$serial = 'qr11_' . $this->get_serial( $projectId . $from . $dimensions . $filter . $metric );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit );
+				if ( is_numeric( $data ) ) {
+					return $data;
+				}
+				if ( ! isset( $data['values'] ) || ! is_array( $data['values'] ) ) {
+					$data['values'] = array();
+				}
+				$aiwp_data = array( array( esc_html( __( "Landing Pages", 'analytics-insights' ) ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
+				$aggregated = array();
+				foreach ( $data['values'] as $row ) {
+					$raw_lp = isset( $row[0] ) ? trim( (string) $row[0] ) : '';
+					if ( '(not set)' === $raw_lp ) {
+						continue;
+					}
+					$lp = ( '' === $raw_lp ) ? '/' : $raw_lp;
+					$cnt = isset( $row[1] ) ? (int) $row[1] : 0;
+					if ( ! isset( $aggregated[ $lp ] ) ) {
+						$aggregated[ $lp ] = 0;
+					}
+					$aggregated[ $lp ] += $cnt;
+				}
+				if ( ! empty( $aggregated ) ) {
+					arsort( $aggregated );
+					foreach ( $aggregated as $lp_path => $lp_cnt ) {
+						$aiwp_data[] = array( esc_html( $lp_path ), (int) $lp_cnt );
+					}
+				}
+				return $aiwp_data;
+			}
+
+			/**
+			 * Google Analytics 4 data for Org Charts (events & clicks summary)
+			 *
+			 * @param
+			 *            $projectId
+			 * @param
+			 *            $from
+			 * @param
+			 *            $to
+			 * @param
+			 *            $filter
+			 * @return array|int
+			 */
+			private function get_eventssummary_ga4( $projectId, $from, $to, $filter = '' ) {
+				$filters = $this->build_events_filter_ga4( $filter );
+				$serial = 'qr12b_' . $this->get_serial( $projectId . $from . 'eventssummary' . $filter );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, 'eventCount', array( 'eventName', 'outbound' ), '-eventCount', $filters, $serial, 50 );
+				if ( is_numeric( $data ) ) {
+					return $data;
+				}
+				$rows = ( isset( $data['values'] ) && is_array( $data['values'] ) ) ? $data['values'] : array();
+				$downloads = 0;
+				$outbound = 0;
+				$affiliates = 0;
+				$telemail = 0;
+				foreach ( $rows as $row ) {
+					$ev_name = isset( $row[0] ) ? (string) $row[0] : '';
+					$is_out = isset( $row[1] ) ? strtolower( trim( (string) $row[1] ) ) : '';
+					$cnt = isset( $row[2] ) ? (int) $row[2] : 0;
+					if ( 'file_download' === $ev_name ) {
+						$downloads += $cnt;
+					} else if ( 'affiliate_click' === $ev_name ) {
+						$affiliates += $cnt;
+					} else if ( 'email_click' === $ev_name || 'tel_click' === $ev_name ) {
+						$telemail += $cnt;
+					} else if ( 'click' === $ev_name && 'true' === $is_out ) {
+						$outbound += $cnt;
+					}
+				}
+				$org_total = $downloads + $outbound + $affiliates + $telemail;
+				$lbl_style = 'color:#334155;font-size:11.5px;font-weight:500;line-height:1.3;';
+				$val_style = 'color:#0f172a;font-size:15px;font-weight:700;margin-top:2px;';
+				$root_html = '<div style="' . $lbl_style . '">' . esc_html__( "Events", 'analytics-insights' ) . '</div><div style="' . $val_style . '">' . (int) $org_total . '</div>';
+				$aiwp_data = array(
+					array(
+						array(
+							'v' => 'all',
+							'f' => $root_html,
+						),
+						'',
+					),
+				);
+				if ( $org_total > 0 ) {
+					$branches = array();
+					if ( $downloads > 0 ) {
+						$branches[] = array( 'key' => 'downloads', 'label' => __( "Downloads", 'analytics-insights' ), 'count' => $downloads );
+					}
+					if ( $outbound > 0 ) {
+						$branches[] = array( 'key' => 'outbound', 'label' => __( "Outbound", 'analytics-insights' ), 'count' => $outbound );
+					}
+					if ( $affiliates > 0 ) {
+						$branches[] = array( 'key' => 'affiliates', 'label' => __( "Affiliates", 'analytics-insights' ), 'count' => $affiliates );
+					}
+					if ( $telemail > 0 ) {
+						$branches[] = array( 'key' => 'telemail', 'label' => __( "Tel / Email", 'analytics-insights' ), 'count' => $telemail );
+					}
+					usort( $branches, array( __CLASS__, 'compare_event_counts_desc' ) );
+					foreach ( $branches as $branch ) {
+						$branch_html = '<div style="' . $lbl_style . '">' . esc_html( $branch['label'] ) . '</div><div style="' . $val_style . '">' . (int) $branch['count'] . '</div>';
+						$aiwp_data[] = array(
+							array(
+								'v' => $branch['key'],
+								'f' => $branch_html,
+							),
+							'all',
+						);
+					}
+				}
+				return $aiwp_data;
+			}
+
+			/**
+			 * Google Analytics 4 data for Table Charts (events & clicks breakdown)
+			 *
+			 * @param
+			 *            $projectId
+			 * @param
+			 *            $from
+			 * @param
+			 *            $to
+			 * @param
+			 *            $filter
+			 * @return array|int
+			 */
+			private static function compare_event_counts_desc( $a, $b ) {
+				if ( $a['count'] === $b['count'] ) {
+					return 0;
+				}
+				return ( $a['count'] < $b['count'] ) ? 1 : -1;
+			}
+
+			private function get_events_ga4( $projectId, $from, $to, $filter = '' ) {
+				$filters = $this->build_events_filter_ga4( $filter );
+				$serial = 'qr13b_' . $this->get_serial( $projectId . $from . 'events' . $filter );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, 'eventCount', array( 'eventName', 'linkUrl', 'fileName', 'outbound' ), '-eventCount', $filters, $serial, $limit );
+				if ( is_numeric( $data ) ) {
+					return $data;
+				}
+				$rows = ( isset( $data['values'] ) && is_array( $data['values'] ) ) ? $data['values'] : array();
+				$aiwp_data = array( array( esc_html( __( "Events", 'analytics-insights' ) ), esc_html( __( "Clicks", 'analytics-insights' ) ) ) );
+				$aggregated = array();
+				foreach ( $rows as $row ) {
+					$ev_name = isset( $row[0] ) ? (string) $row[0] : '';
+					$link_url = isset( $row[1] ) ? trim( (string) $row[1] ) : '';
+					$file_name = isset( $row[2] ) ? trim( (string) $row[2] ) : '';
+					$is_out = isset( $row[3] ) ? strtolower( trim( (string) $row[3] ) ) : '';
+					$cnt = isset( $row[4] ) ? (int) $row[4] : 0;
+					if ( $cnt <= 0 ) {
+						continue;
+					}
+					if ( 'file_download' === $ev_name ) {
+						$cat_key = 'downloads';
+						$type_label = __( "Download", 'analytics-insights' );
+						$target = ( '' !== $file_name && '(not set)' !== $file_name ) ? $file_name : $link_url;
+					} else if ( 'affiliate_click' === $ev_name ) {
+						$cat_key = 'affiliates';
+						$type_label = __( "Affiliate", 'analytics-insights' );
+						$target = $link_url;
+					} else if ( 'email_click' === $ev_name ) {
+						$cat_key = 'telemail';
+						$type_label = __( "Email", 'analytics-insights' );
+						$target = preg_replace( '/^mailto:/i', '', $link_url );
+					} else if ( 'tel_click' === $ev_name ) {
+						$cat_key = 'telemail';
+						$type_label = __( "Telephone", 'analytics-insights' );
+						$target = preg_replace( '/^tel:/i', '', $link_url );
+					} else if ( 'click' === $ev_name && 'true' === $is_out ) {
+						$cat_key = 'outbound';
+						$type_label = __( "Outbound", 'analytics-insights' );
+						$target = $link_url;
+					} else {
+						continue;
+					}
+					if ( '' === $target ) {
+						$target = '(not set)';
+					}
+					$agg_key = $ev_name . '|' . $target;
+					if ( ! isset( $aggregated[ $agg_key ] ) ) {
+						$aggregated[ $agg_key ] = array(
+							'v'     => str_replace( array( '<', '>' ), '', $target ),
+							'f'     => '<strong>' . esc_html( $type_label ) . ':</strong> ' . esc_html( $target ),
+							'cat'   => $cat_key,
+							'count' => 0,
+						);
+					}
+					$aggregated[ $agg_key ]['count'] += $cnt;
+				}
+				if ( ! empty( $aggregated ) ) {
+					uasort( $aggregated, array( __CLASS__, 'compare_event_counts_desc' ) );
+					foreach ( $aggregated as $item ) {
+						$aiwp_data[] = array(
+							array(
+								'v' => $item['v'],
+								'f' => $item['f'],
+							),
+							(int) $item['count'],
+							$item['cat'],
+						);
+					}
+				}
+				return $aiwp_data;
+			}
+
+			/**
+			 * Google Analytics 4 data for Custom Definitions Table Charts (aiwp_dim_x as configured in settings)
+			 *
+			 * @param
+			 *            $projectId
+			 * @param
+			 *            $from
+			 * @param
+			 *            $to
+			 * @param
+			 *            $query
+			 * @param
+			 *            $metric
+			 * @param
+			 *            $filter
+			 * @return array|int
+			 */
+			private function get_customdim_ga4( $projectId, $from, $to, $query, $metric, $filter = '' ) {
+				$meta = $this->get_customdim_meta_ga4( $query );
+				if ( ! $meta ) {
+					return 627;
+				}
+				if ( 'pageviews' === $metric ) {
+					$metric = 'sessions';
+				}
+				$aiwp_data = array( array( esc_html( $meta['label'] ), esc_html( __( ucfirst( $metric ), 'analytics-insights' ) ) ) );
+				if ( $meta['index'] < 1 || $meta['index'] > 20 ) {
+					return $aiwp_data;
+				}
+				$metrics = 'ga:' . $metric;
+				$dimensions = 'customEvent:aiwp_dim_' . $meta['index'];
+				$sortby = '-' . $metrics;
+				$filters = $filter ? array( array( 'ga:pagePath', 'EXACT', $filter, false ) ) : array();
+				$filters[] = array( $dimensions, 'EXACT', '(not set)', true );
+				$serial = 'qr14_' . $this->get_serial( $projectId . $from . $dimensions . $filter . $metric );
+				$limit = (int) apply_filters( 'aiwp_ga4_report_limit', 300 );
+				$data = $this->handle_corereports_ga4( $projectId, $from, $to, $metrics, $dimensions, $sortby, $filters, $serial, $limit, true );
+				if ( is_numeric( $data ) ) {
+					return $data;
+				}
+				if ( isset( $data['values'] ) && is_array( $data['values'] ) ) {
+					foreach ( $data['values'] as $row ) {
+						$val = isset( $row[0] ) ? trim( (string) $row[0] ) : '';
+						if ( '' === $val || '(not set)' === $val ) {
+							continue;
+						}
+						$aiwp_data[] = array( esc_html( $val ), isset( $row[1] ) ? (int) $row[1] : 0 );
+					}
 				}
 				return $aiwp_data;
 			}
@@ -1703,6 +2120,18 @@ if ( ! defined( 'ABSPATH' ) )
 				}
 				if ( 'contentpages' == $query ) {
 					return $this->get_contentpages_ga4( $projectId, $from, $to, $metric, $filter );
+				}
+				if ( 'landingpages' == $query ) {
+					return $this->get_landingpages_ga4( $projectId, $from, $to, $metric, $filter );
+				}
+				if ( 'eventssummary' == $query ) {
+					return $this->get_eventssummary_ga4( $projectId, $from, $to, $filter );
+				}
+				if ( 'events' == $query ) {
+					return $this->get_events_ga4( $projectId, $from, $to, $filter );
+				}
+				if ( in_array( $query, array( 'customdim_author', 'customdim_pubyear', 'customdim_pubmonth', 'customdim_category', 'customdim_user', 'customdim_tag' ), true ) ) {
+					return $this->get_customdim_ga4( $projectId, $from, $to, $query, $metric, $filter );
 				}
 				if ( 'referrers' == $query ) {
 					return $this->get_referrers_ga4( $projectId, $from, $to, $metric, $filter );

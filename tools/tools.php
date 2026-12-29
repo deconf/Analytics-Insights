@@ -558,6 +558,9 @@ if ( ! class_exists( 'AIWP_Tools' ) ) {
 		public static function get_content_from_dom( $dom ) {
 			$out = '';
 			$body = $dom->getElementsByTagName( 'body' )->item( 0 );
+			if ( ! $body ) {
+				return $out;
+			}
 			foreach ( $body->childNodes as $node ) {
 				$out .= $dom->saveXML( $node );
 			}

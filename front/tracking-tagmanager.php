@@ -61,48 +61,59 @@ if ( ! class_exists( 'AIWP_Tracking_TagManager_Base' ) ) {
 		 */
 		public function build_custom_dimensions() {
 			global $post;
-			if ( $this->aiwp->config->options['tm_author_var'] && ( is_single() || is_page() ) ) {
-				global $post;
-				$author_id = $post->post_author;
-				$author_name = get_the_author_meta( 'display_name', $author_id );
-				$this->add_var( 'aiwpAuthor', sanitize_text_field( $author_name ) );
-			}
-			if ( $this->aiwp->config->options['tm_pubyear_var'] && is_single() ) {
-				global $post;
-				$date = get_the_date( 'Y', $post->ID );
-				$this->add_var( 'aiwpPublicationYear', (int) $date );
-			}
-			if ( $this->aiwp->config->options['tm_pubyearmonth_var'] && is_single() ) {
-				global $post;
-				$date = get_the_date( 'Y-m', $post->ID );
-				$this->add_var( 'aiwpPublicationYearMonth', sanitize_text_field( $date ) );
-			}
-			if ( $this->aiwp->config->options['tm_category_var'] && is_category() ) {
-				$this->add_var( 'aiwpCategory', sanitize_text_field( single_tag_title( '', false ) ) );
-			}
-			if ( $this->aiwp->config->options['tm_category_var'] && is_single() ) {
-				global $post;
-				$categories = get_the_category( $post->ID );
-				foreach ( $categories as $category ) {
-					$this->add_var( 'aiwpCategory', sanitize_text_field( $category->name ) );
-					break;
+			$has_post = ( is_object( $post ) && ! empty( $post->ID ) );
+
+			if ( ! empty( $this->aiwp->config->options['tm_author_var'] ) && ( is_single() || is_page() ) && $has_post && isset( $post->post_author ) ) {
+				$author_name = sanitize_text_field( (string) get_the_author_meta( 'display_name', $post->post_author ) );
+				if ( '' !== $author_name ) {
+					$this->add_var( 'aiwpAuthor', $author_name );
 				}
 			}
-			if ( $this->aiwp->config->options['tm_tag_var'] && is_single() ) {
-				global $post;
-				$post_tags_list = '';
-				$post_tags_array = get_the_tags( $post->ID );
-				if ( $post_tags_array ) {
-					foreach ( $post_tags_array as $tag ) {
-						$post_tags_list .= sanitize_text_field( $tag->name ) . ', ';
+			if ( ! empty( $this->aiwp->config->options['tm_pubyear_var'] ) && is_single() && $has_post ) {
+				$date = (int) get_the_date( 'Y', $post->ID );
+				if ( $date > 0 ) {
+					$this->add_var( 'aiwpPublicationYear', $date );
+				}
+			}
+			if ( ! empty( $this->aiwp->config->options['tm_pubyearmonth_var'] ) && is_single() && $has_post ) {
+				$date = sanitize_text_field( (string) get_the_date( 'Y-m', $post->ID ) );
+				if ( '' !== $date ) {
+					$this->add_var( 'aiwpPublicationYearMonth', $date );
+				}
+			}
+			if ( ! empty( $this->aiwp->config->options['tm_category_var'] ) && is_category() ) {
+				$cat_title = sanitize_text_field( (string) single_tag_title( '', false ) );
+				if ( '' !== $cat_title ) {
+					$this->add_var( 'aiwpCategory', $cat_title );
+				}
+			}
+			if ( ! empty( $this->aiwp->config->options['tm_category_var'] ) && is_single() && $has_post ) {
+				$categories = get_the_category( $post->ID );
+				if ( is_array( $categories ) && ! empty( $categories ) ) {
+					foreach ( $categories as $category ) {
+						if ( is_object( $category ) && ! empty( $category->name ) ) {
+							$this->add_var( 'aiwpCategory', sanitize_text_field( $category->name ) );
+							break;
+						}
 					}
 				}
-				$post_tags_list = rtrim( $post_tags_list, ', ' );
-				if ( $post_tags_list ) {
-					$this->add_var( 'aiwpTag', sanitize_text_field( $post_tags_list ) );
+			}
+			if ( ! empty( $this->aiwp->config->options['tm_tag_var'] ) && is_single() && $has_post ) {
+				$post_tags_array = get_the_tags( $post->ID );
+				if ( is_array( $post_tags_array ) && ! empty( $post_tags_array ) ) {
+					$post_tags_list = '';
+					foreach ( $post_tags_array as $tag ) {
+						if ( is_object( $tag ) && ! empty( $tag->name ) ) {
+							$post_tags_list .= sanitize_text_field( $tag->name ) . ', ';
+						}
+					}
+					$post_tags_list = rtrim( $post_tags_list, ', ' );
+					if ( '' !== $post_tags_list ) {
+						$this->add_var( 'aiwpTag', sanitize_text_field( $post_tags_list ) );
+					}
 				}
 			}
-			if ( $this->aiwp->config->options['tm_user_var'] ) {
+			if ( ! empty( $this->aiwp->config->options['tm_user_var'] ) ) {
 				$usertype = is_user_logged_in() ? 'registered' : 'guest';
 				$this->add_var( 'aiwpUser', $usertype );
 			}

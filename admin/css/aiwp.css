@@ -284,15 +284,15 @@
 .aiwp-card-body > table.aiwp-settings-options,
 .aiwp-card-body > table.aiwp-settings-logdata,
 .aiwp-card-body > div[id^="aiwp-"] {
-	margin-bottom: 20px;
+	margin-bottom: 0;
 	min-width: 0;
 	max-width: 100%;
 }
 
 .aiwp-card-footer {
-	margin: auto -26px -24px -26px;
-	padding: 16px 26px;
-	background: #f8fafc;
+	margin: 22px 0 0 0;
+	padding: 20px 4px 0 4px;
+	background: transparent;
 	border-top: 1px solid #e2e8f0;
 	display: flex;
 	flex-wrap: wrap;
@@ -461,7 +461,6 @@ td.aiwp-settings-info a:hover {
 	border-color: #e2e8f0;
 }
 
-#ga_user_samplerate,
 #ga_realtime_pages {
 	width: 82px;
 }
@@ -824,6 +823,11 @@ td.roles.aiwp-settings-title {
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
+	vertical-align: middle;
+}
+
+.aiwp-stream-callout-icon svg {
+	display: block;
 }
 
 .aiwp-stream-callout-title {
@@ -832,7 +836,18 @@ td.roles.aiwp-settings-title {
 	color: #92400e;
 	line-height: 1.35;
 	margin: 0;
+	vertical-align: middle;
 }
+
+.aiwp-stream-callout-desc {
+	font-size: 13px;
+	color: #78350f;
+	line-height: 1.5;
+	margin: 0;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
+}
+
 .aiwp-stream-callout-actions {
 	margin-top: 8px;
 	display: flex;
@@ -1343,8 +1358,8 @@ pre.aiwp-settings-logdata span {
 	}
 
 	.aiwp-card-footer {
-		margin: auto -16px -16px -16px;
-		padding: 14px 16px;
+		margin: 18px 0 0 0;
+		padding: 16px 0 0 0;
 	}
 
 	.aiwp-settings-wrap h2.nav-tab-wrapper.aiwp-tabs,
@@ -1416,7 +1431,7 @@ pre.aiwp-settings-logdata span {
 
 	.aiwp-stream-callout {
 		padding: 12px 14px;
-		gap: 10px;
+		gap: 6px;
 	}
 }
 

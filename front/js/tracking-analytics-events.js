@@ -8,10 +8,6 @@
 
 "use strict";
 
-var aiwpRedirectLink;
-var aiwpRedirectCalled = false;
-var aiwpDefaultPrevented = false;
-
 function aiwpSafeRegExp( pattern ) {
 	try {
 		return new RegExp( pattern, 'i' );
@@ -20,37 +16,25 @@ function aiwpSafeRegExp( pattern ) {
 	}
 }
 
-function aiwpRedirect() {
-	if ( aiwpRedirectCalled ) {
+function aiwp_send_event( category, action, label, extraParams ) {
+	if ( typeof aiwpUAEventsData === 'undefined' || ! aiwpUAEventsData.options || ! aiwpUAEventsData.options[ 'global_site_tag' ] || typeof gtag !== 'function' ) {
 		return;
 	}
-	aiwpRedirectCalled = true;
-	if ( aiwpDefaultPrevented === false ) {
-		if ( typeof aiwpRedirectLink === 'string' && ( /^https?:\/\//i.test( aiwpRedirectLink ) || /^\/(?!\/)/.test( aiwpRedirectLink ) ) ) {
-			document.location.href = aiwpRedirectLink;
+	var payload = {
+		'event_category': category,
+		'event_label': label
+	};
+	if ( extraParams && typeof extraParams === 'object' ) {
+		for ( var k in extraParams ) {
+			if ( Object.prototype.hasOwnProperty.call( extraParams, k ) && extraParams[ k ] !== '' && extraParams[ k ] !== null && typeof extraParams[ k ] !== 'undefined' ) {
+				payload[ k ] = extraParams[ k ];
+			}
 		}
-	} else {
-		aiwpDefaultPrevented = false;
 	}
+	gtag( 'event', action, payload );
 }
 
-function aiwp_send_event( category, action, label, withCallBack ) {
-	if ( aiwpUAEventsData.options[ 'global_site_tag' ] && typeof gtag === 'function' ) {
-		var payload = {
-			'event_category': category,
-			'event_label': label
-		};
-		if ( aiwpUAEventsData.options[ 'event_bouncerate' ] ) {
-			payload.non_interaction = 1;
-		}
-		if ( withCallBack ) {
-			payload.event_callback = aiwpRedirect;
-		}
-		gtag( 'event', action, payload );
-	}
-}
-
-( function () {
+( function ( window, document ) {
 	function onDomReady( fn ) {
 		if ( document.readyState && document.readyState !== 'loading' ) {
 			fn();
@@ -61,20 +45,117 @@ function aiwp_send_event( category, action, label, withCallBack ) {
 		}
 	}
 
-	function findTrackedTarget( node ) {
+	function findAnchorTarget( node ) {
 		while ( node && node !== document ) {
-			if ( node.nodeType === 1 && node.tagName ) {
-				var t = node.tagName.toLowerCase();
-				if ( t === 'a' ) {
-					return node;
-				}
-				if ( ( t === 'input' || t === 'button' ) && ( node.getAttribute( 'type' ) || node.type || '' ).toLowerCase() === 'submit' ) {
-					return node;
-				}
+			if ( node.nodeType === 1 && node.tagName && node.tagName.toLowerCase() === 'a' ) {
+				return node;
 			}
 			node = node.parentNode;
 		}
 		return null;
+	}
+
+	function getCleanLinkText( el ) {
+		var txt = ( typeof el.textContent === 'string' ) ? el.textContent : ( el.innerText || '' );
+		txt = txt.replace( /\s+/g, ' ' ).replace( /^\s+|\s+$/g, '' );
+		return ( txt.length > 100 ) ? txt.substring( 0, 100 ) : txt;
+	}
+
+	function initGranularScrollDepth() {
+		var milestones = [ 25, 50, 75 ];
+		var fired = {};
+		var firedCount = 0;
+		var timeout = null;
+		var previous = 0;
+		var supportsPassive = false;
+
+		try {
+			var optsTest = Object.defineProperty( {}, 'passive', {
+				get: function () {
+					supportsPassive = true;
+					return true;
+				}
+			} );
+			window.addEventListener( 'testAiwpPassive', null, optsTest );
+			window.removeEventListener( 'testAiwpPassive', null, optsTest );
+		} catch ( err ) {}
+
+		var listenerOpts = supportsPassive ? { passive: true } : false;
+
+		function getDocHeight() {
+			var b = document.body || {};
+			var h = document.documentElement || {};
+			return Math.max( b.scrollHeight || 0, b.offsetHeight || 0, h.clientHeight || 0, h.scrollHeight || 0, h.offsetHeight || 0 );
+		}
+
+		function getWinHeight() {
+			return window.innerHeight || ( document.documentElement && document.documentElement.clientHeight ) || 0;
+		}
+
+		function getScrollTop() {
+			return window.pageYOffset || ( document.documentElement && document.documentElement.scrollTop ) || ( document.body && document.body.scrollTop ) || 0;
+		}
+
+		function unbind() {
+			if ( timeout ) {
+				clearTimeout( timeout );
+				timeout = null;
+			}
+			if ( window.removeEventListener ) {
+				window.removeEventListener( 'scroll', onScroll, listenerOpts );
+			} else if ( window.detachEvent ) {
+				window.detachEvent( 'onscroll', onScroll );
+			}
+		}
+
+		function checkScroll() {
+			var docHeight = getDocHeight();
+			if ( docHeight <= 0 ) {
+				return;
+			}
+			var scrollDistance = getScrollTop() + getWinHeight();
+			for ( var i = 0; i < milestones.length; i++ ) {
+				var pct = milestones[ i ];
+				if ( ! fired[ pct ] && scrollDistance >= Math.floor( docHeight * ( pct / 100 ) ) ) {
+					fired[ pct ] = true;
+					firedCount++;
+					aiwp_send_event( 'Scroll Depth', 'scroll', pct + '%', {
+						'percent_scrolled': pct
+					} );
+				}
+			}
+			if ( firedCount >= milestones.length ) {
+				unbind();
+			}
+		}
+
+		function onScroll() {
+			var now = ( new Date() ).getTime();
+			if ( ! previous ) {
+				previous = now;
+			}
+			var remaining = 500 - ( now - previous );
+			if ( remaining <= 0 ) {
+				if ( timeout ) {
+					clearTimeout( timeout );
+					timeout = null;
+				}
+				previous = now;
+				checkScroll();
+			} else if ( ! timeout ) {
+				timeout = setTimeout( function () {
+					previous = ( new Date() ).getTime();
+					timeout = null;
+					checkScroll();
+				}, remaining );
+			}
+		}
+
+		if ( window.addEventListener ) {
+			window.addEventListener( 'scroll', onScroll, listenerOpts );
+		} else if ( window.attachEvent ) {
+			window.attachEvent( 'onscroll', onScroll );
+		}
 	}
 
 	onDomReady( function () {
@@ -83,46 +164,16 @@ function aiwp_send_event( category, action, label, withCallBack ) {
 			return;
 		}
 
-		var downloadsReg = opts[ 'event_downloads' ]
-			? aiwpSafeRegExp( '.*\\.(' + opts[ 'event_downloads' ] + ')(\\?.*)?$' )
-			: null;
-
 		var affReg = ( opts[ 'event_affiliates' ] && opts[ 'aff_tracking' ] )
 			? aiwpSafeRegExp( '(' + opts[ 'event_affiliates' ] + ')' )
 			: null;
 
 		var rootDomain = opts[ 'root_domain' ] || '';
 
-		function preparePrecisionRedirect( el, ev ) {
-			aiwpRedirectCalled = false;
-			aiwpRedirectLink = el.href;
-			if ( el.target !== '_blank' && opts[ 'event_precision' ] ) {
-				if ( ev.defaultPrevented || ev.returnValue === false ) {
-					aiwpDefaultPrevented = true;
-					aiwpRedirectCalled = false;
-				}
-				return true;
-			}
-			aiwpRedirectCalled = true;
-			aiwpDefaultPrevented = false;
-			return false;
-		}
-
 		function handleDocumentClick( ev ) {
 			var e = ev || window.event;
-			var el = findTrackedTarget( e.target || e.srcElement );
+			var el = findAnchorTarget( e.target || e.srcElement );
 			if ( ! el ) {
-				return;
-			}
-			var tag = ( el.tagName || '' ).toLowerCase();
-
-			if ( tag === 'input' || tag === 'button' ) {
-				if ( opts[ 'event_formsubmit' ] ) {
-					var fCat = el.getAttribute( 'data-vars-ga-category' ) || 'form';
-					var fAct = el.getAttribute( 'data-vars-ga-action' ) || 'submit';
-					var fLbl = el.getAttribute( 'data-vars-ga-label' ) || el.name || el.value;
-					aiwp_send_event( fCat, fAct, fLbl, false );
-				}
 				return;
 			}
 
@@ -132,81 +183,59 @@ function aiwp_send_event( category, action, label, withCallBack ) {
 				return;
 			}
 
-			var delayRedirect = false;
-			var isDownload = Boolean( downloadsReg && href && href.match( downloadsReg ) );
+			var linkMeta = {
+				'link_url': href || rawHref,
+				'link_text': getCleanLinkText( el )
+			};
 
 			if ( opts[ 'event_tracking' ] ) {
-				if ( isDownload ) {
-					aiwp_send_event(
-						el.getAttribute( 'data-vars-ga-category' ) || 'download',
-						el.getAttribute( 'data-vars-ga-action' ) || 'click',
-						el.getAttribute( 'data-vars-ga-label' ) || href,
-						false
-					);
-				}
-				if ( /^mailto/i.test( rawHref ) ) {
+				if ( /^mailto:/i.test( rawHref ) ) {
 					aiwp_send_event(
 						el.getAttribute( 'data-vars-ga-category' ) || 'email',
-						el.getAttribute( 'data-vars-ga-action' ) || 'send',
-						el.getAttribute( 'data-vars-ga-label' ) || href,
-						false
+						el.getAttribute( 'data-vars-ga-action' ) || 'email_click',
+						el.getAttribute( 'data-vars-ga-label' ) || rawHref,
+						linkMeta
 					);
+					return;
 				}
-				if ( /^tel/i.test( rawHref ) ) {
+				if ( /^tel:/i.test( rawHref ) ) {
 					aiwp_send_event(
 						el.getAttribute( 'data-vars-ga-category' ) || 'telephone',
-						el.getAttribute( 'data-vars-ga-action' ) || 'call',
-						el.getAttribute( 'data-vars-ga-label' ) || href,
-						false
+						el.getAttribute( 'data-vars-ga-action' ) || 'tel_click',
+						el.getAttribute( 'data-vars-ga-label' ) || rawHref,
+						linkMeta
 					);
-				}
-				if ( rootDomain && /^http/i.test( rawHref ) && ! isDownload && href.indexOf( rootDomain ) === -1 && href.indexOf( '://' ) > -1 ) {
-					var useOutboundCb = preparePrecisionRedirect( el, e );
-					aiwp_send_event(
-						el.getAttribute( 'data-vars-ga-category' ) || 'outbound',
-						el.getAttribute( 'data-vars-ga-action' ) || 'click',
-						el.getAttribute( 'data-vars-ga-label' ) || href,
-						useOutboundCb
-					);
-					if ( useOutboundCb ) {
-						delayRedirect = true;
-					}
+					return;
 				}
 			}
 
-			if ( affReg && href.match( affReg ) ) {
-				var useAffCb = preparePrecisionRedirect( el, e );
+			if ( affReg && href && href.match( affReg ) ) {
 				aiwp_send_event(
 					el.getAttribute( 'data-vars-ga-category' ) || 'affiliates',
-					el.getAttribute( 'data-vars-ga-action' ) || 'click',
+					el.getAttribute( 'data-vars-ga-action' ) || 'affiliate_click',
 					el.getAttribute( 'data-vars-ga-label' ) || href,
-					useAffCb
+					linkMeta
 				);
-				if ( useAffCb ) {
-					delayRedirect = true;
-				}
 			}
 
-			if ( rootDomain && opts[ 'hash_tracking' ] && el.hash && ( href.indexOf( rootDomain ) !== -1 || href.indexOf( '://' ) === -1 ) ) {
+			var linkHost = ( typeof el.hostname === 'string' ) ? el.hostname.toLowerCase().replace( /^\.|\.$/g, '' ) : '';
+			var curHost = ( window.location && window.location.hostname ) ? window.location.hostname.toLowerCase() : '';
+			var cleanRoot = rootDomain.toLowerCase().replace( /^\.|\.$/g, '' );
+			var isSameDomainHash = ( ! linkHost && rawHref.indexOf( '://' ) === -1 ) ||
+				( curHost && linkHost === curHost ) ||
+				( cleanRoot && ( linkHost === cleanRoot || ( linkHost.length > cleanRoot.length && linkHost.slice( -( cleanRoot.length + 1 ) ) === '.' + cleanRoot ) ) );
+
+			if ( opts[ 'hash_tracking' ] && el.hash && el.hash.length > 1 && isSameDomainHash ) {
 				aiwp_send_event(
 					el.getAttribute( 'data-vars-ga-category' ) || 'hashmark',
-					el.getAttribute( 'data-vars-ga-action' ) || 'click',
+					el.getAttribute( 'data-vars-ga-action' ) || 'hash_click',
 					el.getAttribute( 'data-vars-ga-label' ) || href,
-					false
+					linkMeta
 				);
-			}
-
-			if ( delayRedirect ) {
-				if ( e.preventDefault ) {
-					e.preventDefault();
-				} else {
-					e.returnValue = false;
-				}
-				setTimeout( aiwpRedirect, opts[ 'event_timeout' ] );
 			}
 		}
 
-		if ( opts[ 'event_tracking' ] || affReg || ( rootDomain && opts[ 'hash_tracking' ] ) || opts[ 'event_formsubmit' ] ) {
+		if ( opts[ 'event_tracking' ] || affReg || ( rootDomain && opts[ 'hash_tracking' ] ) ) {
 			if ( document.addEventListener ) {
 				document.addEventListener( 'click', handleDocumentClick, false );
 			} else if ( document.attachEvent ) {
@@ -214,15 +243,8 @@ function aiwp_send_event( category, action, label, withCallBack ) {
 			}
 		}
 
-		var scrollFn = window.aiwpScrollDepth || ( window.jQuery && window.jQuery.scrollDepth );
-		if ( opts[ 'ga_pagescrolldepth_tracking' ] && typeof scrollFn === 'function' ) {
-			scrollFn( {
-				percentage: true,
-				userTiming: false,
-				pixelDepth: false,
-				gtmOverride: true,
-				nonInteraction: true
-			} );
+		if ( opts[ 'ga_pagescrolldepth_tracking' ] ) {
+			initGranularScrollDepth();
 		}
 	} );
-} )();
+} )( window, document );
